@@ -44,7 +44,6 @@ export interface ScoringTabProps {
   onOpenTurnConfirm: () => void;
   onOpenAdminAttachDrawer: () => void;
   onSetActiveCandidate: (candId: string) => void;
-  onGoToRegretTab: () => void;
 }
 
 type ScoreViewMode = 'split' | 'radar' | 'sliders';
@@ -62,8 +61,7 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
   onSubmitScore,
   onOpenTurnConfirm,
   onOpenAdminAttachDrawer,
-  onSetActiveCandidate,
-  onGoToRegretTab
+  onSetActiveCandidate
 }) => {
   const [isWideDesktop, setIsWideDesktop] = React.useState(
     typeof window !== 'undefined' ? window.innerWidth >= 1180 : false
@@ -125,6 +123,16 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
   const showBlindHint =
     roomView.room.blindMode && role !== 'admin' && serverScore?.status !== 'submitted';
 
+  const editorialPrompt = isClosed
+    ? '本场面试已结束锁定，以下分项评分与面评备注仅供查阅。'
+    : showBlindHint
+      ? '盲评模式开启中：独立提交当前候选人评分后，即可解锁其他面试官打分与转身意向。'
+      : serverScore?.status === 'submitted'
+        ? `已归档「${cand.name}」的评分，仍可随时微调分项滑块或修改备注并同步更新。`
+        : isActiveCand
+          ? '当前候选人正在面试，请结合现场表现拖动滑块打分；确认录用意向可点亮「为TA转身」。'
+          : '当前查看非现场面试候选人，可预先浏览信息、录入分项打分或补充面评备注。';
+
   const lbItem = roomView.leaderboard.find((x) => x.candidate.id === cand.id);
   const isSpectatorPreview = !interviewerId && Boolean(lbItem?.dimensionAverages);
   const displayMax = isSpectatorPreview ? 100 : myScale;
@@ -166,70 +174,60 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
       animate="show"
       style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
     >
-      {/* Interviewer Welcome & Quota Banner */}
+      {/* Editorial Personal-Info Header: Prominently highlights Avatar, Scoring Scale, and Turn-Around Count */}
       {me && (
-        <motion.div
-          variants={staggerCard}
-          className="fluent-surface-card desktop-only"
-          style={{
-            padding: '14px 18px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 14,
-            flexWrap: 'wrap'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-            {me.avatarUrl && (
-              <img
-                src={me.avatarUrl}
-                alt={me.name}
-                style={{
-                  width: 46,
-                  height: 46,
-                  borderRadius: 12,
-                  objectFit: 'cover',
-                  border: `2px solid ${tokens.colorBrandStroke1}`,
-                  boxShadow: tokens.shadow4,
-                  flexShrink: 0
-                }}
-              />
-            )}
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: '1.02rem' }}>欢迎，{me.name}</div>
-              <div style={{ fontSize: '0.8rem', color: tokens.colorNeutralForeground3, marginTop: 2 }}>
-                {me.title ? `${me.title} · ` : ''}
-                {scaleCfg.label} · 已评分 {me.submittedCount} 位 · 已转身 {me.turnedCount || 0} 位
+        <motion.header variants={staggerCard} className="score-masthead">
+          <div className="score-masthead-main">
+            <div className="score-masthead-identity">
+              {me.avatarUrl && (
+                <img
+                  src={me.avatarUrl}
+                  alt={me.name}
+                  className="score-masthead-avatar"
+                />
+              )}
+              <div className="score-masthead-copy">
+                <div className="score-masthead-greeting">欢迎，{me.name}</div>
+                <div className="score-masthead-sub">
+                  {me.title ? `${me.title} · ` : ''}
+                  已评{' '}
+                  <span className="score-num">
+                    {me.submittedCount}/{roomView.candidates.length}
+                  </span>{' '}
+                  位 · 已转身 <span className="score-num">{me.turnedCount || 0}</span> 位
+                </div>
+              </div>
+            </div>
+
+            <div className="score-masthead-metrics">
+              <div className="score-masthead-stat">
+                <span className="score-masthead-stat-label">当前评分制</span>
+                <div className="score-masthead-stat-val">
+                  <span className="score-masthead-stat-num score-num">{myScale}</span>
+                  <span className="score-masthead-stat-unit">分制</span>
+                </div>
+              </div>
+
+              <div className="score-masthead-divider" aria-hidden="true" />
+
+              <div className="score-masthead-stat">
+                <span className="score-masthead-stat-label">
+                  剩余转身
+                  <span className="score-masthead-stars" aria-hidden="true">
+                    {'★'.repeat(remainingTurns)}
+                    {'☆'.repeat(Math.max(0, maxTurns - remainingTurns))}
+                  </span>
+                </span>
+                <div className="score-masthead-stat-val is-gold">
+                  <span className="score-masthead-stat-num score-num">{remainingTurns}</span>
+                  <span className="score-masthead-stat-unit score-num">/{maxTurns} 次</span>
+                </div>
               </div>
             </div>
           </div>
 
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'flex-end',
-              gap: 3
-            }}
-          >
-            <span style={{ fontSize: '0.74rem', color: tokens.colorNeutralForeground3 }}>剩余转身机会</span>
-            <div
-              style={{
-                padding: '4px 12px',
-                borderRadius: 999,
-                background: 'var(--gold-soft-bg)',
-                border: '1px solid var(--gold-soft-bd)',
-                color: 'var(--gold-fg)',
-                fontWeight: 700,
-                fontSize: '0.88rem'
-              }}
-            >
-              {'★'.repeat(remainingTurns)}
-              {'☆'.repeat(Math.max(0, maxTurns - remainingTurns))} {remainingTurns}/{maxTurns} 次
-            </div>
-          </div>
-        </motion.div>
+          <p className="score-masthead-prompt">{editorialPrompt}</p>
+        </motion.header>
       )}
 
       {/* Admin Spectator Compact MessageBar -> Opens Drawer */}
@@ -248,7 +246,7 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
         </motion.div>
       )}
 
-      {/* Main Candidate Evaluation Surface */}
+      {/* Main Candidate Evaluation Surface (Card Restored; Weighted Score Inside is Free-Form Editorial) */}
       <motion.section
         variants={staggerCard}
         className="fluent-surface-card score-panel"
@@ -305,38 +303,22 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
           </div>
 
           <div className="score-heading-actions">
-            <div
-              style={{
-                padding: '8px 14px',
-                borderRadius: 12,
-                background: tokens.colorBrandBackground2,
-                border: `1px solid ${tokens.colorBrandStroke2}`,
-                textAlign: 'right'
-              }}
-            >
-              <div style={{ fontSize: '0.72rem', color: tokens.colorNeutralForeground2 }}>
-                {isSpectatorPreview ? '综合均分(百分制)' : `加权总分(${scaleCfg.label})`}
+            {/* Unboxed Free-Form Editorial Weighted Score */}
+            <div className="score-total-editorial">
+              <div className="score-total-kicker">
+                {isSpectatorPreview ? '综合均分 · 百分制' : `加权总分 · ${scaleCfg.label}`}
               </div>
-              <div
-                style={{
-                  fontSize: '1.55rem',
-                  fontWeight: 800,
-                  color: tokens.colorBrandForeground1,
-                  lineHeight: 1.15
-                }}
-              >
-                <AnimatedNumber
-                  value={Number(displayTotal)}
-                  decimals={1}
-                  suffix={displayMax === 100 ? '' : `/${displayMax}`}
-                />
+              <div className="score-total-figure score-num">
+                <AnimatedNumber value={Number(displayTotal)} decimals={1} />
+                <span className="score-total-unit">{displayMax === 100 ? '分' : `/${displayMax}`}</span>
               </div>
             </div>
 
             <div className="score-mode">
               <SegmentedSwitch<ScoreViewMode>
                 layoutId="score-view-mode"
-                size="sm"
+                size="xs"
+                fullWidth={false}
                 ariaLabel="评分视图"
                 value={viewMode}
                 onChange={setViewMode}
@@ -385,11 +367,6 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
                       ? '转身机会已用完'
                       : `为TA转身 · 剩余 ${remainingTurns}/${maxTurns}`}
             </Button>
-            {!isClosed && (isTurnedForCand || !isActiveCand) && (
-              <Button appearance="subtle" onClick={onGoToRegretTab}>
-                前往后悔药
-              </Button>
-            )}
           </div>
         )}
 
@@ -468,16 +445,7 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
                         >
                           -{scaleCfg.stepBtn}
                         </Button>
-                        <span
-                          style={{
-                            minWidth: 44,
-                            textAlign: 'center',
-                            fontWeight: 800,
-                            fontSize: '1.05rem',
-                            color: tokens.colorBrandForeground1,
-                            fontVariantNumeric: 'tabular-nums'
-                          }}
-                        >
+                        <span className="score-stepper-value score-num">
                           {val}
                         </span>
                         <Button
@@ -529,7 +497,7 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
         <div className="score-dock" data-floating={!hasSubmitted}>
           <div className="score-dock-summary">
             <span className="score-dock-name" title={cand.name}>{cand.name}</span>
-            <strong className="score-dock-total">{Number(displayTotal).toFixed(1)}/{displayMax}</strong>
+            <strong className="score-dock-total score-num">{Number(displayTotal).toFixed(1)}/{displayMax}</strong>
             {draft?.dirty && (
               <Badge appearance="tint" color="warning" size="small">
                 未提交

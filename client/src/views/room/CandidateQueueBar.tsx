@@ -114,10 +114,10 @@ export const CandidateQueueBar: React.FC<CandidateQueueBarProps> = ({
                 <span className="candidate-chip-name">{c.name}</span>
                 {tag && (
                   <span
+                    className="score-num"
                     style={{
                       fontSize: '0.74rem',
-                      opacity: 0.85,
-                      fontVariantNumeric: 'tabular-nums'
+                      opacity: 0.85
                     }}
                   >
                     {tag}

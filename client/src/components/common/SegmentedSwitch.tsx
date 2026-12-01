@@ -17,7 +17,7 @@ export interface SegmentedSwitchProps<T extends string | number> {
   onChange: (value: T) => void;
   /** Optional identifier retained for API compatibility; slider uses local X-only transform (no global layoutId). */
   layoutId?: string;
-  size?: 'sm' | 'md';
+  size?: 'xs' | 'sm' | 'md';
   fullWidth?: boolean;
   ariaLabel?: string;
 }
@@ -35,12 +35,13 @@ export function SegmentedSwitch<T extends string | number>({
     options.findIndex((opt) => opt.value === value)
   );
   const count = Math.max(1, options.length);
+  const isXs = size === 'xs';
 
   return (
     <div
       style={{
-        padding: 4,
-        borderRadius: 12,
+        padding: isXs ? 3 : 4,
+        borderRadius: isXs ? 10 : 12,
         background: tokens.colorNeutralBackground3,
         border: `1px solid ${tokens.colorNeutralStroke2}`,
         width: fullWidth ? '100%' : 'auto',
@@ -71,7 +72,7 @@ export function SegmentedSwitch<T extends string | number>({
             bottom: 0,
             left: 0,
             width: `${100 / count}%`,
-            borderRadius: 9,
+            borderRadius: isXs ? 7 : 9,
             background: tokens.colorNeutralBackground1,
             boxShadow: tokens.shadow4,
             border: `1px solid ${tokens.colorNeutralStroke2}`,
@@ -96,8 +97,8 @@ export function SegmentedSwitch<T extends string | number>({
                 border: 'none',
                 background: 'transparent',
                 cursor: opt.disabled ? 'not-allowed' : 'pointer',
-                padding: size === 'sm' ? '7px 10px' : '9px 12px',
-                borderRadius: 9,
+                padding: isXs ? '4px 10px' : size === 'sm' ? '7px 10px' : '9px 12px',
+                borderRadius: isXs ? 7 : 9,
                 height: '100%',
                 display: 'flex',
                 flexDirection: 'column',
@@ -106,7 +107,8 @@ export function SegmentedSwitch<T extends string | number>({
                 gap: 2,
                 color: active ? tokens.colorBrandForeground1 : tokens.colorNeutralForeground2,
                 fontWeight: active ? 700 : 600,
-                fontSize: size === 'sm' ? '0.82rem' : '0.88rem',
+                fontSize: isXs ? '0.78rem' : size === 'sm' ? '0.82rem' : '0.88rem',
+                lineHeight: isXs ? 1.2 : undefined,
                 transition: 'color 150ms ease',
                 opacity: opt.disabled ? 0.5 : 1,
                 userSelect: 'none'

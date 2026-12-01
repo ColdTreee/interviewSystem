@@ -141,7 +141,7 @@ export const EvaluationDetailDrawer: React.FC<EvaluationDetailDrawerProps> = ({
                         (权重 {c.weight}%)
                       </span>
                     </span>
-                    <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+                    <span className="score-num">
                       <strong style={{ color: tokens.colorBrandForeground1 }}>
                         {myVal != null ? myVal : '-'}
                       </strong>

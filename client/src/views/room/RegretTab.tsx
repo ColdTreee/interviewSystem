@@ -79,7 +79,7 @@ export const RegretTab: React.FC<RegretTabProps> = ({
                 }}
               >
                 <div style={{ fontSize: '0.78rem', color: tokens.colorNeutralForeground2 }}>剩余后悔药</div>
-                <div style={{ fontSize: '1.35rem', fontWeight: 800, color: tokens.colorBrandForeground1, marginTop: 4 }}>
+                <div className="score-num" style={{ fontSize: '1.35rem', fontWeight: 800, color: tokens.colorBrandForeground1, marginTop: 4 }}>
                   💊 {remainingRegrets} / {maxRegrets} 颗
                 </div>
               </div>
@@ -92,7 +92,7 @@ export const RegretTab: React.FC<RegretTabProps> = ({
                 }}
               >
                 <div style={{ fontSize: '0.78rem', color: tokens.colorNeutralForeground2 }}>剩余转身名额</div>
-                <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--gold-fg)', marginTop: 4 }}>
+                <div className="score-num" style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--gold-fg)', marginTop: 4 }}>
                   ★ {remainingTurns} / {maxTurns} 个
                 </div>
               </div>
@@ -116,12 +116,12 @@ export const RegretTab: React.FC<RegretTabProps> = ({
               options={[
                 {
                   value: 'missed',
-                  label: `看走眼了 (${missedList.length})`,
+                  label: `看漏眼了 (${missedList.length})`,
                   subLabel: '未转身已打分 · 补录转身'
                 },
                 {
                   value: 'turned',
-                  label: `看漏眼了 (${turnedList.length})`,
+                  label: `看走眼了 (${turnedList.length})`,
                   subLabel: '已转身选手 · 取消转身'
                 }
               ]}

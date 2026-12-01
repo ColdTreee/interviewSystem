@@ -636,13 +636,33 @@ test('5. Fluent 2 Vite frontend serves PWA meta, built JS/CSS assets, mobile saf
     assert.ok(!combinedJs.includes('leaderboard-stats-strip'), 'Top 4 KPI strip should only appear in admin tab');
     assert.ok(!combinedJs.includes('未填写面评备注'), 'Empty remarks should not render placeholder');
     assert.ok(!combinedJs.includes('暂无面试官面评备注'), 'Empty remarks section should be omitted');
+    assert.ok(!combinedJs.includes('前往后悔药'), 'Scoring page should not display shortcut button to Regret tab');
     assert.ok(!combinedJs.includes('window.confirm('), 'Destructive confirmations must use Fluent Modal instead of window.confirm');
 
-    // Mobile responsive & safe-area CSS rules
+    // Mobile responsive, safe-area, and unified cross-platform score font CSS rules
     assert.ok(combinedCss.includes('100dvh'));
     assert.ok(combinedCss.includes('env(safe-area-inset-bottom'));
     assert.ok(combinedCss.includes('-webkit-overflow-scrolling:touch') || combinedCss.includes('-webkit-overflow-scrolling: touch'));
     assert.ok(combinedCss.includes('16px!important') || combinedCss.includes('16px !important'));
+    assert.ok(combinedCss.includes('SyncScore Humanist'));
+    const scoreFontDecl = combinedCss.match(/--score-font-family:([^;]+)/)?.[1] || '';
+    assert.ok(
+      scoreFontDecl.includes('Segoe UI Variable') &&
+        scoreFontDecl.includes('SyncScore Humanist') &&
+        scoreFontDecl.indexOf('Segoe UI Variable') < scoreFontDecl.indexOf('SyncScore Humanist'),
+      'PC native Segoe UI Variable must take precedence before mobile fallback font in --score-font-family'
+    );
+    assert.ok(combinedCss.includes('score-num'));
+    assert.ok(combinedCss.includes('text-size-adjust:100%') || combinedCss.includes('text-size-adjust: 100%'));
+
+    // Verify bundled self-hosted .woff2 font asset is served cleanly
+    const fontMatches = [...combinedCss.matchAll(/url\((['"]?)(\/assets\/[^)'"]+\.woff2)\1\)/g)].map((m) => m[2]);
+    assert.ok(fontMatches.length >= 1, 'Expected self-hosted WOFF2 font asset in built CSS');
+    for (const fontPath of new Set(fontMatches)) {
+      const fontRes = await fetch(`${baseUrl}${fontPath}`);
+      assert.equal(fontRes.status, 200, `Expected 200 for ${fontPath}`);
+      assert.equal(fontRes.headers.get('content-type'), 'font/woff2');
+    }
   } finally {
     await app.close();
     fs.rmSync(dataDir, { recursive: true, force: true });

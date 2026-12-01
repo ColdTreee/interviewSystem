@@ -151,7 +151,7 @@ export const AnimatedRadarChart: React.FC<AnimatedRadarChartProps> = ({
                 }}
               >
                 <span style={{ fontWeight: 600 }}>{c.name}</span>
-                <strong style={{ color: tokens.colorBrandForeground1 }}>
+                <strong className="score-num" style={{ color: tokens.colorBrandForeground1 }}>
                   {val}
                   {scaleMax !== 100 ? `/${scaleMax}` : ''}
                 </strong>
@@ -315,6 +315,7 @@ export const AnimatedRadarChart: React.FC<AnimatedRadarChartProps> = ({
           maxWidth: compact ? 330 : 380,
           height: 'auto',
           overflow: 'visible',
+          fontFamily: 'var(--app-font-family)',
           cursor: interactive && !disabled ? (draggingIdx !== null ? 'grabbing' : 'pointer') : 'default',
           touchAction: interactive && !disabled ? 'none' : 'auto',
           userSelect: 'none'
@@ -379,9 +380,11 @@ export const AnimatedRadarChart: React.FC<AnimatedRadarChartProps> = ({
           return (
             <text
               key={lvl}
+              className="score-num"
               x={cx + 5}
               y={y}
               fontSize="10"
+              fontFamily="var(--score-font-family)"
               fill="var(--colorNeutralForeground4)"
               style={{ pointerEvents: 'none' }}
             >
@@ -468,7 +471,12 @@ export const AnimatedRadarChart: React.FC<AnimatedRadarChartProps> = ({
               onClick={onFocusCriterion ? () => onFocusCriterion(c.id) : undefined}
             >
               {c.name}
-              <tspan fill={active ? '#4f46e5' : '#0f6cbd'} fontWeight={800}>
+              <tspan
+                className="score-num"
+                fontFamily="var(--score-font-family)"
+                fill={active ? '#4f46e5' : '#0f6cbd'}
+                fontWeight={800}
+              >
                 {' '}
                 {val}
               </tspan>
@@ -538,7 +546,7 @@ export const AnimatedRadarChart: React.FC<AnimatedRadarChartProps> = ({
                   }}
                 >
                   <span style={{ color: tokens.colorNeutralForeground2 }}>{c.name}</span>
-                  <strong style={{ color: tokens.colorBrandForeground1, fontVariantNumeric: 'tabular-nums' }}>
+                  <strong className="score-num" style={{ color: tokens.colorBrandForeground1 }}>
                     {val}
                     {suffix}
                   </strong>

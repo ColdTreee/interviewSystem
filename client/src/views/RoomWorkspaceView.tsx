@@ -99,14 +99,37 @@ export const RoomWorkspaceView: React.FC<RoomWorkspaceViewProps> = ({
   onAdminAttachedScorer
 }) => {
   const [drafts, setDrafts] = React.useState<Record<string, ScoreDraft>>({});
-  const [scorerWithSubmission, setScorerWithSubmission] = React.useState<string | null>(null);
-  const hasSubmitted = Boolean(interviewerId) && Object.values(roomView.myScores ?? {}).some(
-    (score) => score.status === 'submitted'
-  );
+  const [submittedKeys, setSubmittedKeys] = React.useState<Set<string>>(() => new Set());
 
   React.useEffect(() => {
-    if (hasSubmitted) setScorerWithSubmission(interviewerId);
-  }, [hasSubmitted, interviewerId]);
+    if (!interviewerId) return;
+    const scores = roomView.myScores ?? {};
+    const newlySubmitted: string[] = [];
+    for (const [candId, sc] of Object.entries(scores)) {
+      if (sc?.status === 'submitted') {
+        newlySubmitted.push(`${interviewerId}:${candId}`);
+      }
+    }
+    if (newlySubmitted.length === 0) return;
+    setSubmittedKeys((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      for (const key of newlySubmitted) {
+        if (!next.has(key)) {
+          next.add(key);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [interviewerId, roomView.myScores]);
+
+  const hasSubmittedSelectedCandidate = Boolean(
+    interviewerId &&
+      selectedCandidateId &&
+      (roomView.myScores?.[selectedCandidateId]?.status === 'submitted' ||
+        submittedKeys.has(`${interviewerId}:${selectedCandidateId}`))
+  );
 
   // Tier 2 Drawers
   const [presenceOpen, setPresenceOpen] = React.useState(false);
@@ -232,6 +255,15 @@ export const RoomWorkspaceView: React.FC<RoomWorkspaceViewProps> = ({
         onApplyRoomView(res.view);
       }
 
+      if (status === 'submitted') {
+        setSubmittedKeys((prev) => {
+          const key = `${interviewerId}:${selectedCandidateId}`;
+          if (prev.has(key)) return prev;
+          const next = new Set(prev);
+          next.add(key);
+          return next;
+        });
+      }
       setDrafts((prev) => ({
         ...prev,
         [selectedCandidateId]: { ...currentDraft, dirty: false }
@@ -697,7 +729,7 @@ export const RoomWorkspaceView: React.FC<RoomWorkspaceViewProps> = ({
                   selectedCandidateId={selectedCandidateId}
                   myScale={myScale}
                   draft={currentDraft}
-                  hasSubmitted={hasSubmitted || (interviewerId !== null && scorerWithSubmission === interviewerId)}
+                  hasSubmitted={hasSubmittedSelectedCandidate}
                   onUpdateDimension={handleUpdateDimension}
                   onUpdateComment={handleUpdateComment}
                   onSubmitScore={handleSubmitScore}
@@ -708,7 +740,6 @@ export const RoomWorkspaceView: React.FC<RoomWorkspaceViewProps> = ({
                   }}
                   onOpenAdminAttachDrawer={() => setAdminAttachOpen(true)}
                   onSetActiveCandidate={handleSetActiveCandidate}
-                  onGoToRegretTab={() => onChangeTab('regret')}
                 />
               )}
 

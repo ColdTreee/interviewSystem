@@ -37,7 +37,14 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
   }, [spring, decimals]);
 
   return (
-    <span className={className} style={{ fontVariantNumeric: 'tabular-nums', ...style }}>
+    <span
+      className={['score-num', className].filter(Boolean).join(' ')}
+      style={{
+        fontFamily: 'var(--score-font-family)',
+        fontVariantNumeric: 'tabular-nums',
+        ...style
+      }}
+    >
       {display}
       {suffix}
     </span>

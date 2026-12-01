@@ -199,6 +199,7 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
                     <div
+                      className="score-num"
                       style={{
                         width: 40,
                         height: 40,
@@ -253,6 +254,7 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
                     <div style={{ textAlign: 'right' }}>
                       <div
+                        className="score-num"
                         style={{
                           fontSize: '1.45rem',
                           fontWeight: 800,
