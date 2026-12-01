@@ -1,0 +1,9 @@
+{
+  "name": "SyncScore · 面试官协同评分系统",
+  "short_name": "面试评分",
+  "description": "Fluent 2 低延迟多面试官实时协同打分、意向同步与多面 Rasch 排行榜系统",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f7fb",
+  "theme_color": "#0f6cbd"
+}

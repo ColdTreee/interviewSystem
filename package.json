@@ -1,0 +1,32 @@
+{
+  "name": "interview-scoring-system",
+  "version": "2.0.0",
+  "description": "Low-latency multi-interviewer real-time interview scoring system with Fluent 2 UI, room-code pairing, Many-Facet Rasch calibration, local persistence, and Android/iOS responsive experience.",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev:server": "node src/server.js",
+    "dev:client": "vite",
+    "build": "vite build",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@fluentui/react-components": "^9.56.0",
+    "@fluentui/react-icons": "^2.0.260",
+    "framer-motion": "^11.15.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "sonner": "^1.7.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11"
+  }
+}
