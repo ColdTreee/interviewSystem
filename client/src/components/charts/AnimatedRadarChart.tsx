@@ -303,11 +303,13 @@ export const AnimatedRadarChart: React.FC<AnimatedRadarChartProps> = ({
         ref={svgRef}
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={getDimChartLabel(criteria)}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
+        aria-label={`${getDimChartLabel(criteria)}，${criteria.map((criterion) =>
+          `${criterion.name} ${clampToScale(dimensions?.[criterion.id] ?? fallbackVal, scaleMax)}/${scaleMax}`
+        ).join('，')}`}
+        onPointerDown={interactive ? handlePointerDown : undefined}
+        onPointerMove={interactive ? handlePointerMove : undefined}
+        onPointerUp={interactive ? handlePointerUp : undefined}
+        onPointerCancel={interactive ? handlePointerUp : undefined}
         style={{
           width: '100%',
           maxWidth: compact ? 330 : 380,
@@ -415,8 +417,8 @@ export const AnimatedRadarChart: React.FC<AnimatedRadarChartProps> = ({
           return (
             <g
               key={criteria[i].id}
-              onMouseEnter={() => setHoveredIdx(i)}
-              onMouseLeave={() => setHoveredIdx(null)}
+              onMouseEnter={interactive ? () => setHoveredIdx(i) : undefined}
+              onMouseLeave={interactive ? () => setHoveredIdx(null) : undefined}
             >
               {active && (
                 <circle
@@ -449,8 +451,8 @@ export const AnimatedRadarChart: React.FC<AnimatedRadarChartProps> = ({
           const cosA = Math.cos(angle);
           const sinA = Math.sin(angle);
           let anchor: 'start' | 'middle' | 'end' = 'middle';
-          if (cosA > 0.25) anchor = 'start';
-          else if (cosA < -0.25) anchor = 'end';
+          if (!compact && cosA > 0.25) anchor = 'start';
+          else if (!compact && cosA < -0.25) anchor = 'end';
           const dy = sinA > 0.5 ? 10 : sinA < -0.5 ? -4 : 4;
           const active = draggingIdx === i || hoveredIdx === i;
           return (
@@ -463,12 +465,7 @@ export const AnimatedRadarChart: React.FC<AnimatedRadarChartProps> = ({
               fontWeight={active ? 800 : 700}
               fill="var(--colorNeutralForeground1)"
               style={{ cursor: onFocusCriterion ? 'pointer' : 'default' }}
-              onClick={(ev) => {
-                if (onFocusCriterion) {
-                  ev.stopPropagation();
-                  onFocusCriterion(c.id);
-                }
-              }}
+              onClick={onFocusCriterion ? () => onFocusCriterion(c.id) : undefined}
             >
               {c.name}
               <tspan fill={active ? '#4f46e5' : '#0f6cbd'} fontWeight={800}>

@@ -1,12 +1,11 @@
 import React from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   Badge,
   Button,
   MessageBar,
   MessageBarActions,
   MessageBarBody,
-  Slider,
   Textarea,
   tokens
 } from '@fluentui/react-components';
@@ -20,7 +19,6 @@ import {
 import type { RoomView, ScoreDraft, ScoreScale } from '../../types';
 import {
   MAX_TURN_AROUNDS,
-  QUICK_COMMENT_TAGS,
   computeWeightedTotal,
   formatScoreInScale,
   getDimChartLabel,
@@ -29,6 +27,7 @@ import {
 import { AnimatedRadarChart } from '../../components/charts/AnimatedRadarChart';
 import { AnimatedNumber } from '../../components/common/AnimatedNumber';
 import { SegmentedSwitch } from '../../components/common/SegmentedSwitch';
+import { ScoreSlider } from '../../components/common/ScoreSlider';
 import { staggerCard, staggerContainer, staggerFastContainer } from '../../motion/variants';
 
 export interface ScoringTabProps {
@@ -38,6 +37,7 @@ export interface ScoringTabProps {
   selectedCandidateId: string | null;
   myScale: ScoreScale;
   draft: ScoreDraft | null;
+  hasSubmitted: boolean;
   onUpdateDimension: (candId: string, critId: string, val: number) => void;
   onUpdateComment: (candId: string, comment: string) => void;
   onSubmitScore: (status: 'draft' | 'submitted') => Promise<void>;
@@ -56,6 +56,7 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
   selectedCandidateId,
   myScale,
   draft,
+  hasSubmitted,
   onUpdateDimension,
   onUpdateComment,
   onSubmitScore,
@@ -67,10 +68,17 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
   const [isWideDesktop, setIsWideDesktop] = React.useState(
     typeof window !== 'undefined' ? window.innerWidth >= 1180 : false
   );
+  const [isMobile, setIsMobile] = React.useState(() => window.matchMedia('(max-width: 1023px)').matches);
   const [viewMode, setViewMode] = React.useState<ScoreViewMode>(() =>
     typeof window !== 'undefined' && window.innerWidth >= 1180 ? 'split' : interviewerId ? 'sliders' : 'radar'
   );
   const [submitting, setSubmitting] = React.useState<'draft' | 'submitted' | null>(null);
+  React.useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const onChange = () => setIsMobile(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   React.useEffect(() => {
     const mq = window.matchMedia('(min-width: 1180px)');
@@ -362,7 +370,7 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
           <div className="score-turn">
             <Button
               className="score-turn-button"
-              appearance="secondary"
+              appearance="primary"
               icon={<Star20Filled />}
               disabled={isTurnedForCand || isClosed || !isActiveCand || remainingTurns <= 0}
               onClick={onOpenTurnConfirm}
@@ -411,11 +419,13 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
                 criteria={roomView.room.criteria}
                 dimensions={displayDimensions}
                 maxScore={displayMax}
-                interactive={canScore}
+                compact={isMobile}
+                showLegend={!isMobile}
+                interactive={canScore && !isMobile}
                 disabled={!canScore}
                 step={scaleCfg.step}
-                onChangeDimension={(critId, val) => onUpdateDimension(cand.id, critId, val)}
-                onFocusCriterion={handleFocusCriterion}
+                onChangeDimension={isMobile ? undefined : (critId, val) => onUpdateDimension(cand.id, critId, val)}
+                onFocusCriterion={isMobile ? undefined : handleFocusCriterion}
               />
             </div>
           )}
@@ -484,63 +494,23 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
 
                     {crit.description && <p className="score-criterion-description">{crit.description}</p>}
 
-                    <Slider
-                      className="score-slider"
-                      aria-label={crit.name}
-                      min={0}
+                    <ScoreSlider
+                      label={crit.name}
                       max={scaleCfg.max}
                       step={scaleCfg.step}
                       value={val}
                       disabled={!canScore}
-                      onChange={(_, { value }) => onUpdateDimension(cand.id, crit.id, value)}
+                      onChange={(value) => onUpdateDimension(cand.id, crit.id, value)}
                     />
-
-                    <div className="score-presets score-preset-values" data-scale={myScale}>
-                      {scaleCfg.presets.map((p) => {
-                        const active = val === p;
-                        return (
-                          <Button
-                            key={p}
-                            size="small"
-                            appearance={active ? 'primary' : 'subtle'}
-                            aria-pressed={active}
-                            aria-label={`${crit.name} ${p} 分`}
-                            disabled={!canScore}
-                            onClick={() => onUpdateDimension(cand.id, crit.id, p)}
-                          >
-                            {p}分
-                          </Button>
-                        );
-                      })}
-                    </div>
                   </motion.div>
                 );
               })}
 
-              {/* Quick Remarks */}
               <motion.div
                 variants={staggerCard}
                 className="score-remarks"
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong style={{ fontSize: '0.92rem' }}>面评备注</strong>
-                </div>
-                <div className="score-presets">
-                  {QUICK_COMMENT_TAGS.map((tag) => (
-                    <Button
-                      key={tag}
-                      size="small"
-                      appearance="secondary"
-                      disabled={!canScore}
-                      onClick={() => {
-                        const cur = (draft?.comment || '').trim();
-                        onUpdateComment(cand.id, cur ? `${cur}；${tag}` : tag);
-                      }}
-                    >
-                      + {tag}
-                    </Button>
-                  ))}
-                </div>
+                <strong>面评备注</strong>
                 <Textarea
                   aria-label="面评备注"
                   rows={3}
@@ -555,46 +525,38 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
         </div>
       </motion.section>
 
-      {/* Sticky / Floating Submit & Draft Action Bar */}
-      <AnimatePresence>
-        {showActionBar && (
-          <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 18 }}
-            className="score-dock"
-          >
-            <div className="score-dock-summary">
-              <span className="score-dock-name" title={cand.name}>{cand.name}</span>
-              <strong className="score-dock-total">{Number(displayTotal).toFixed(1)}/{displayMax}</strong>
-              {draft?.dirty && (
-                <Badge appearance="tint" color="warning" size="small">
-                  未提交
-                </Badge>
-              )}
-            </div>
+      {showActionBar && (
+        <div className="score-dock" data-floating={!hasSubmitted}>
+          <div className="score-dock-summary">
+            <span className="score-dock-name" title={cand.name}>{cand.name}</span>
+            <strong className="score-dock-total">{Number(displayTotal).toFixed(1)}/{displayMax}</strong>
+            {draft?.dirty && (
+              <Badge appearance="tint" color="warning" size="small">
+                未提交
+              </Badge>
+            )}
+          </div>
 
-            <div className="score-dock-actions">
-              <Button
-                appearance="secondary"
-                icon={<Save20Regular />}
-                disabled={!canScore || submitting !== null}
-                onClick={() => handleSave('draft')}
-              >
-                暂存草稿
-              </Button>
-              <Button
-                appearance="primary"
-                icon={<Checkmark20Regular />}
-                disabled={!canScore || submitting !== null}
-                onClick={() => handleSave('submitted')}
-              >
-                {serverScore?.status === 'submitted' ? '更新评分' : '提交评分'}
-              </Button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          <div className="score-dock-actions">
+            <Button
+              appearance="secondary"
+              icon={<Save20Regular />}
+              disabled={!canScore || submitting !== null}
+              onClick={() => handleSave('draft')}
+            >
+              暂存草稿
+            </Button>
+            <Button
+              appearance="primary"
+              icon={<Checkmark20Regular />}
+              disabled={!canScore || submitting !== null}
+              onClick={() => handleSave('submitted')}
+            >
+              {serverScore?.status === 'submitted' ? '更新评分' : '提交评分'}
+            </Button>
+          </div>
+        </div>
+      )}
     </motion.div>
   );
 };

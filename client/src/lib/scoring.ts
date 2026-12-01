@@ -8,7 +8,6 @@ export interface ScaleConfig {
   step: number;
   stepBtn: number;
   defaultVal: number;
-  presets: number[];
   label: string;
   rangeLabel: string;
 }
@@ -19,7 +18,6 @@ export const SCORE_SCALE_CONFIGS: Record<ScoreScale, ScaleConfig> = {
     step: 0.5,
     stepBtn: 0.5,
     defaultVal: 3.5,
-    presets: [2.5, 3, 3.5, 4, 4.5, 5],
     label: '5分制',
     rangeLabel: '0 - 5 分'
   },
@@ -28,7 +26,6 @@ export const SCORE_SCALE_CONFIGS: Record<ScoreScale, ScaleConfig> = {
     step: 0.5,
     stepBtn: 0.5,
     defaultVal: 7.5,
-    presets: [6, 7.5, 8.5, 9.5],
     label: '10分制',
     rangeLabel: '0 - 10 分'
   },
@@ -37,7 +34,6 @@ export const SCORE_SCALE_CONFIGS: Record<ScoreScale, ScaleConfig> = {
     step: 1,
     stepBtn: 5,
     defaultVal: 75,
-    presets: [60, 75, 85, 95],
     label: '100分制',
     rangeLabel: '0 - 100 分'
   }
@@ -89,15 +85,6 @@ export function getDimChartLabel(criteria: Criterion[] | undefined): string {
   if (n === 6) return '六维图';
   return `${n}维图`;
 }
-
-export const QUICK_COMMENT_TAGS = [
-  '技术基础扎实',
-  '项目经验深入',
-  '逻辑表达清晰',
-  '沟通协作积极',
-  '系统设计待加强',
-  '建议复试深挖'
-];
 
 export const DEFAULT_CRITERIA: Criterion[] = [
   { id: 'professional', name: '专业能力', weight: 30, description: '基础知识、核心技能与解决复杂问题的能力' },

@@ -99,6 +99,14 @@ export const RoomWorkspaceView: React.FC<RoomWorkspaceViewProps> = ({
   onAdminAttachedScorer
 }) => {
   const [drafts, setDrafts] = React.useState<Record<string, ScoreDraft>>({});
+  const [scorerWithSubmission, setScorerWithSubmission] = React.useState<string | null>(null);
+  const hasSubmitted = Boolean(interviewerId) && Object.values(roomView.myScores ?? {}).some(
+    (score) => score.status === 'submitted'
+  );
+
+  React.useEffect(() => {
+    if (hasSubmitted) setScorerWithSubmission(interviewerId);
+  }, [hasSubmitted, interviewerId]);
 
   // Tier 2 Drawers
   const [presenceOpen, setPresenceOpen] = React.useState(false);
@@ -520,17 +528,19 @@ export const RoomWorkspaceView: React.FC<RoomWorkspaceViewProps> = ({
             </Button>
           </div>
         </div>
-        <CandidateQueueBar
-          roomView={roomView}
-          selectedCandidateId={selectedCandidateId}
-          windowStart={windowStart}
-          myScale={myScale}
-          onSelectCandidate={onSelectCandidate}
-          onStepCandidate={onStepCandidate}
-          onShiftWindow={onShiftWindow}
-          onJumpActive={onJumpActiveCandidate}
-          onOpenAllDrawer={() => setCandDrawerOpen(true)}
-        />
+        <div className="room-candidate-bar">
+          <CandidateQueueBar
+            roomView={roomView}
+            selectedCandidateId={selectedCandidateId}
+            windowStart={windowStart}
+            myScale={myScale}
+            onSelectCandidate={onSelectCandidate}
+            onStepCandidate={onStepCandidate}
+            onShiftWindow={onShiftWindow}
+            onJumpActive={onJumpActiveCandidate}
+            onOpenAllDrawer={() => setCandDrawerOpen(true)}
+          />
+        </div>
       </header>
 
       {/* Desktop Sidebar + Main Content Workspace */}
@@ -687,6 +697,7 @@ export const RoomWorkspaceView: React.FC<RoomWorkspaceViewProps> = ({
                   selectedCandidateId={selectedCandidateId}
                   myScale={myScale}
                   draft={currentDraft}
+                  hasSubmitted={hasSubmitted || (interviewerId !== null && scorerWithSubmission === interviewerId)}
                   onUpdateDimension={handleUpdateDimension}
                   onUpdateComment={handleUpdateComment}
                   onSubmitScore={handleSubmitScore}
