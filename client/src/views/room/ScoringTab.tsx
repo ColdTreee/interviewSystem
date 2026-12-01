@@ -6,13 +6,13 @@ import {
   MessageBar,
   MessageBarActions,
   MessageBarBody,
+  Slider,
   Textarea,
   tokens
 } from '@fluentui/react-components';
 import {
   Checkmark20Regular,
   LockClosed16Regular,
-  Options20Regular,
   Save20Regular,
   Star20Filled,
   TargetArrow16Regular
@@ -68,7 +68,7 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
     typeof window !== 'undefined' ? window.innerWidth >= 1180 : false
   );
   const [viewMode, setViewMode] = React.useState<ScoreViewMode>(() =>
-    typeof window !== 'undefined' && window.innerWidth >= 1180 ? 'split' : 'radar'
+    typeof window !== 'undefined' && window.innerWidth >= 1180 ? 'split' : interviewerId ? 'sliders' : 'radar'
   );
   const [submitting, setSubmitting] = React.useState<'draft' | 'submitted' | null>(null);
 
@@ -77,13 +77,13 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
     const onChange = () => {
       setIsWideDesktop(mq.matches);
       setViewMode((prev) => {
-        if (!mq.matches && prev === 'split') return 'radar';
+        if (!mq.matches && prev === 'split') return interviewerId ? 'sliders' : 'radar';
         return prev;
       });
     };
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
-  }, []);
+  }, [interviewerId]);
 
   const isAdminWithoutScorer = role === 'admin' && !interviewerId;
   const me =
@@ -130,7 +130,7 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
 
   const showRadar = viewMode === 'radar' || (isWideDesktop && viewMode === 'split');
   const showSliders = viewMode === 'sliders' || (isWideDesktop && viewMode === 'split');
-  const showActionBar = Boolean(interviewerId) && (showSliders || Boolean(draft?.dirty));
+  const showActionBar = canScore && (showSliders || Boolean(draft?.dirty));
 
   const handleSave = async (status: 'draft' | 'submitted') => {
     setSubmitting(status);
@@ -162,7 +162,7 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
       {me && (
         <motion.div
           variants={staggerCard}
-          className="fluent-surface-card"
+          className="fluent-surface-card desktop-only"
           style={{
             padding: '14px 18px',
             display: 'flex',
@@ -243,22 +243,13 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
       {/* Main Candidate Evaluation Surface */}
       <motion.section
         variants={staggerCard}
-        className="fluent-surface-card"
-        style={{ padding: '20px 20px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}
+        className="fluent-surface-card score-panel"
       >
         {/* Card Header */}
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            gap: 14,
-            flexWrap: 'wrap'
-          }}
-        >
-          <div style={{ minWidth: 0, flex: '1 1 240px' }}>
+        <div className="score-heading">
+          <div className="score-candidate">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 700 }}>{cand.name}</h2>
+              <h2>{cand.name}</h2>
               {isActiveCand && (
                 <Badge appearance="tint" color="brand">
                   正在面试
@@ -287,9 +278,9 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
                 </Badge>
               )}
             </div>
-            <div style={{ fontSize: '0.86rem', color: tokens.colorNeutralForeground3, marginTop: 4 }}>
-              {[cand.role, cand.resumeNote].filter(Boolean).join(' · ') || '暂无候选人补充备注'}
-            </div>
+            {(cand.role || cand.resumeNote) && (
+              <div className="score-candidate-note">{[cand.role, cand.resumeNote].filter(Boolean).join(' · ')}</div>
+            )}
 
             {role === 'admin' && !isActiveCand && (
               <div style={{ marginTop: 10 }}>
@@ -305,14 +296,7 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
             )}
           </div>
 
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 12,
-              flexWrap: 'wrap'
-            }}
-          >
+          <div className="score-heading-actions">
             <div
               style={{
                 padding: '8px 14px',
@@ -341,10 +325,11 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
               </div>
             </div>
 
-            <div style={{ minWidth: isWideDesktop ? 250 : 186 }}>
+            <div className="score-mode">
               <SegmentedSwitch<ScoreViewMode>
                 layoutId="score-view-mode"
                 size="sm"
+                ariaLabel="评分视图"
                 value={viewMode}
                 onChange={setViewMode}
                 options={
@@ -352,11 +337,11 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
                     ? [
                         { value: 'split', label: '双栏联动' },
                         { value: 'radar', label: getDimChartLabel(roomView.room.criteria) },
-                        { value: 'sliders', label: '打分滑块' }
+                        { value: 'sliders', label: '分项打分' }
                       ]
                     : [
-                        { value: 'radar', label: getDimChartLabel(roomView.room.criteria) },
-                        { value: 'sliders', label: '打分滑块' }
+                        { value: 'sliders', label: '分项打分' },
+                        { value: 'radar', label: getDimChartLabel(roomView.room.criteria) }
                       ]
                 }
               />
@@ -373,6 +358,33 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
           </MessageBar>
         )}
 
+        {interviewerId && (
+          <div className="score-turn">
+            <Button
+              className="score-turn-button"
+              appearance="secondary"
+              icon={<Star20Filled />}
+              disabled={isTurnedForCand || isClosed || !isActiveCand || remainingTurns <= 0}
+              onClick={onOpenTurnConfirm}
+            >
+              {isTurnedForCand
+                ? '已为TA转身'
+                : isClosed
+                  ? '房间已结束'
+                  : !isActiveCand
+                    ? '仅当前面试者可转身'
+                    : remainingTurns <= 0
+                      ? '转身机会已用完'
+                      : `为TA转身 · 剩余 ${remainingTurns}/${maxTurns}`}
+            </Button>
+            {!isClosed && (isTurnedForCand || !isActiveCand) && (
+              <Button appearance="subtle" onClick={onGoToRegretTab}>
+                前往后悔药
+              </Button>
+            )}
+          </div>
+        )}
+
         {/* Evaluation Workspace: Split / Radar / Sliders */}
         <div
           style={{
@@ -380,12 +392,11 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
             gridTemplateColumns:
               isWideDesktop && viewMode === 'split'
                 ? 'minmax(320px, 0.95fr) minmax(360px, 1.15fr)'
-                : '1fr',
+                : 'minmax(0, 1fr)',
             gap: 20,
             alignItems: 'start'
           }}
         >
-          {/* MODE A: Animated Multi-Dimensional Radar + Turn-Around CTA */}
           {showRadar && (
             <div
               style={{
@@ -406,144 +417,6 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
                 onChangeDimension={(critId, val) => onUpdateDimension(cand.id, critId, val)}
                 onFocusCriterion={handleFocusCriterion}
               />
-
-              {/* Ceremonial "为TA转身" Action Area */}
-              {interviewerId && (
-                <div
-                  style={{
-                    width: '100%',
-                    maxWidth: 420,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: 8,
-                    paddingTop: 6
-                  }}
-                >
-                  <div style={{ display: 'flex', gap: 10, width: '100%', flexWrap: 'wrap', justifyContent: 'center' }}>
-                    <motion.button
-                      type="button"
-                      whileHover={
-                        !isTurnedForCand && !isClosed && isActiveCand && remainingTurns > 0
-                          ? { scale: 1.02, y: -1 }
-                          : undefined
-                      }
-                      whileTap={
-                        !isTurnedForCand && !isClosed && isActiveCand && remainingTurns > 0
-                          ? { scale: 0.97 }
-                          : undefined
-                      }
-                      disabled={isTurnedForCand || isClosed || !isActiveCand || remainingTurns <= 0}
-                      onClick={onOpenTurnConfirm}
-                      style={{
-                        flex: '1 1 210px',
-                        minHeight: 46,
-                        padding: '0 22px',
-                        borderRadius: 12,
-                        border: 'none',
-                        background: isTurnedForCand
-                          ? 'linear-gradient(135deg, #10b981, #059669)'
-                          : 'var(--gold-gradient)',
-                        color: '#ffffff',
-                        fontWeight: 700,
-                        fontSize: '0.96rem',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 8,
-                        cursor:
-                          isTurnedForCand || isClosed || !isActiveCand || remainingTurns <= 0
-                            ? 'not-allowed'
-                            : 'pointer',
-                        opacity:
-                          !isTurnedForCand && (isClosed || !isActiveCand || remainingTurns <= 0)
-                            ? 0.55
-                            : 1,
-                        boxShadow: isTurnedForCand
-                          ? '0 6px 18px rgba(5, 150, 105, 0.25)'
-                          : '0 6px 18px rgba(234, 88, 12, 0.28)'
-                      }}
-                    >
-                      <Star20Filled />
-                      <span>
-                        {isTurnedForCand
-                          ? '已为TA转身'
-                          : isClosed
-                          ? '房间已结束（不可转身）'
-                          : !isActiveCand
-                          ? '仅可对当前面试者转身'
-                          : remainingTurns <= 0
-                          ? `转身机会已用完 (0/${maxTurns})`
-                          : `为TA转身（剩余 ${remainingTurns}/${maxTurns} 次）`}
-                      </span>
-                    </motion.button>
-
-                    {!showSliders && (
-                      <Button
-                        appearance="secondary"
-                        size="large"
-                        icon={<Options20Regular />}
-                        onClick={() => setViewMode('sliders')}
-                        style={{ minHeight: 46 }}
-                      >
-                        分项打分
-                      </Button>
-                    )}
-                  </div>
-
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: '0.78rem',
-                      color: tokens.colorNeutralForeground3,
-                      textAlign: 'center',
-                      lineHeight: 1.5
-                    }}
-                  >
-                    {isTurnedForCand ? (
-                      <>
-                        您已确认对「{cand.name}」转身，当前剩余 {remainingTurns}/{maxTurns} 次；如需取消请前往{' '}
-                        <button
-                          type="button"
-                          onClick={onGoToRegretTab}
-                          style={{
-                            border: 'none',
-                            background: 'none',
-                            color: tokens.colorBrandForeground1,
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                            padding: 0
-                          }}
-                        >
-                          后悔药
-                        </button>
-                        。
-                      </>
-                    ) : !isActiveCand ? (
-                      <>
-                        打分页仅支持对「正在面试」的候选人转身；如需补录转身请前往{' '}
-                        <button
-                          type="button"
-                          onClick={onGoToRegretTab}
-                          style={{
-                            border: 'none',
-                            background: 'none',
-                            color: tokens.colorBrandForeground1,
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                            padding: 0
-                          }}
-                        >
-                          后悔药
-                        </button>
-                        。
-                      </>
-                    ) : (
-                      `每位面试官共有 ${maxTurns} 次转身机会，点击后需二次确认以确定最终录用意向。`
-                    )}
-                  </p>
-                </div>
-              )}
             </div>
           )}
 
@@ -558,30 +431,14 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
             >
               {roomView.room.criteria.map((crit) => {
                 const val = draft?.dimensions?.[crit.id] ?? scaleCfg.defaultVal;
-                const pct = Math.min(100, Math.max(0, (val / scaleCfg.max) * 100));
                 return (
                   <motion.div
                     key={crit.id}
                     data-crit-card={crit.id}
                     variants={staggerCard}
-                    style={{
-                      padding: '14px 16px',
-                      borderRadius: 12,
-                      background: tokens.colorNeutralBackground2,
-                      border: `1px solid ${tokens.colorNeutralStroke2}`,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 10
-                    }}
+                    className="score-criterion"
                   >
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'flex-start',
-                        gap: 10
-                      }}
-                    >
+                    <div className="score-criterion-header">
                       <div style={{ minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                           <strong style={{ fontSize: '0.94rem' }}>{crit.name}</strong>
@@ -589,26 +446,15 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
                             权重 {crit.weight}%
                           </Badge>
                         </div>
-                        {crit.description && (
-                          <div
-                            style={{
-                              fontSize: '0.78rem',
-                              color: tokens.colorNeutralForeground3,
-                              marginTop: 3
-                            }}
-                          >
-                            {crit.description}
-                          </div>
-                        )}
                       </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                      <div className="score-stepper">
                         <Button
                           size="small"
                           appearance="secondary"
                           disabled={!canScore}
+                          aria-label={`${crit.name}减 ${scaleCfg.stepBtn} 分`}
                           onClick={() => onUpdateDimension(cand.id, crit.id, val - scaleCfg.stepBtn)}
-                          style={{ minWidth: 34, padding: '0 8px' }}
                         >
                           -{scaleCfg.stepBtn}
                         </Button>
@@ -628,29 +474,28 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
                           size="small"
                           appearance="secondary"
                           disabled={!canScore}
+                          aria-label={`${crit.name}加 ${scaleCfg.stepBtn} 分`}
                           onClick={() => onUpdateDimension(cand.id, crit.id, val + scaleCfg.stepBtn)}
-                          style={{ minWidth: 34, padding: '0 8px' }}
                         >
                           +{scaleCfg.stepBtn}
                         </Button>
                       </div>
                     </div>
 
-                    <input
-                      type="range"
-                      className="fluent-range-slider"
+                    {crit.description && <p className="score-criterion-description">{crit.description}</p>}
+
+                    <Slider
+                      className="score-slider"
+                      aria-label={crit.name}
                       min={0}
                       max={scaleCfg.max}
                       step={scaleCfg.step}
                       value={val}
                       disabled={!canScore}
-                      onChange={(e) => onUpdateDimension(cand.id, crit.id, Number(e.target.value))}
-                      style={{
-                        background: `linear-gradient(90deg, ${tokens.colorBrandBackground} ${pct}%, ${tokens.colorNeutralBackground4} ${pct}%)`
-                      }}
+                      onChange={(_, { value }) => onUpdateDimension(cand.id, crit.id, value)}
                     />
 
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    <div className="score-presets score-preset-values" data-scale={myScale}>
                       {scaleCfg.presets.map((p) => {
                         const active = val === p;
                         return (
@@ -658,6 +503,8 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
                             key={p}
                             size="small"
                             appearance={active ? 'primary' : 'subtle'}
+                            aria-pressed={active}
+                            aria-label={`${crit.name} ${p} 分`}
                             disabled={!canScore}
                             onClick={() => onUpdateDimension(cand.id, crit.id, p)}
                           >
@@ -673,23 +520,12 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
               {/* Quick Remarks */}
               <motion.div
                 variants={staggerCard}
-                style={{
-                  padding: '14px 16px',
-                  borderRadius: 12,
-                  background: tokens.colorNeutralBackground2,
-                  border: `1px solid ${tokens.colorNeutralStroke2}`,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10
-                }}
+                className="score-remarks"
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong style={{ fontSize: '0.92rem' }}>面评备注</strong>
-                  <span style={{ fontSize: '0.76rem', color: tokens.colorNeutralForeground3 }}>
-                    点击标签快速填入
-                  </span>
                 </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                <div className="score-presets">
                   {QUICK_COMMENT_TAGS.map((tag) => (
                     <Button
                       key={tag}
@@ -706,6 +542,7 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
                   ))}
                 </div>
                 <Textarea
+                  aria-label="面评备注"
                   rows={3}
                   disabled={!canScore}
                   value={draft?.comment || ''}
@@ -725,36 +562,19 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 18 }}
-            className="fluent-acrylic"
-            style={{
-              position: 'sticky',
-              bottom: 'calc(var(--safe-bottom) + 12px)',
-              zIndex: 400,
-              padding: '12px 16px',
-              borderRadius: 14,
-              border: `1px solid ${tokens.colorNeutralStroke2}`,
-              boxShadow: tokens.shadow16,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-              flexWrap: 'wrap'
-            }}
+            className="score-dock"
           >
-            <div style={{ fontSize: '0.84rem', color: tokens.colorNeutralForeground2 }}>
-              当前候选人：<strong>{cand.name}</strong> · 实时总分{' '}
-              <strong style={{ color: tokens.colorBrandForeground1 }}>
-                {Number(displayTotal).toFixed(1)}
-                {displayMax === 100 ? '分' : `/${displayMax}`}
-              </strong>
+            <div className="score-dock-summary">
+              <span className="score-dock-name" title={cand.name}>{cand.name}</span>
+              <strong className="score-dock-total">{Number(displayTotal).toFixed(1)}/{displayMax}</strong>
               {draft?.dirty && (
-                <Badge appearance="tint" color="warning" size="small" style={{ marginLeft: 8 }}>
-                  有未提交修改
+                <Badge appearance="tint" color="warning" size="small">
+                  未提交
                 </Badge>
               )}
             </div>
 
-            <div style={{ display: 'flex', gap: 10 }}>
+            <div className="score-dock-actions">
               <Button
                 appearance="secondary"
                 icon={<Save20Regular />}
@@ -769,11 +589,7 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
                 disabled={!canScore || submitting !== null}
                 onClick={() => handleSave('submitted')}
               >
-                {isClosed
-                  ? '房间已结束（已锁定）'
-                  : serverScore?.status === 'submitted'
-                  ? '更新并同步打分'
-                  : '提交并同步打分'}
+                {serverScore?.status === 'submitted' ? '更新评分' : '提交评分'}
               </Button>
             </div>
           </motion.div>

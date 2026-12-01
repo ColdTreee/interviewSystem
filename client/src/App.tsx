@@ -64,6 +64,10 @@ export const App: React.FC = () => {
     return (params.get('room') || '').trim().toUpperCase().slice(0, 6);
   }, []);
 
+  React.useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [view, activeTab]);
+
   // Sync theme attribute to <html> for CSS custom properties
   React.useEffect(() => {
     document.documentElement.setAttribute('data-theme', themeMode);
@@ -257,7 +261,7 @@ export const App: React.FC = () => {
         description: '已直连原账号并同步历史评分与转身记录'
       });
     } else {
-      notify.success(`欢迎，${res.interviewer.name}！已进入面试房间`);
+      notify.success('已加入面试房间');
     }
   };
 

@@ -49,7 +49,7 @@ import { ScoringTab } from './room/ScoringTab';
 import { LeaderboardTab } from './room/LeaderboardTab';
 import { RegretTab } from './room/RegretTab';
 import { ManageTab } from './room/ManageTab';
-import { pageTransitionVariants, springSnappy } from '../motion/variants';
+import { pageTransitionVariants } from '../motion/variants';
 
 export interface RoomWorkspaceViewProps {
   roomView: RoomView;
@@ -453,152 +453,89 @@ export const RoomWorkspaceView: React.FC<RoomWorkspaceViewProps> = ({
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-      {/* Sticky Fluent 2 Acrylic Room Topbar */}
-      <header
-        className="fluent-acrylic"
-        style={{
-          position: 'sticky',
-          top: 0,
-          zIndex: 1000,
-          borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
-          padding: '10px 14px'
-        }}
-      >
-        <div
-          style={{
-            maxWidth: 1320,
-            margin: '0 auto',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            <Button
-              appearance="subtle"
-              icon={<ArrowLeft20Regular />}
-              aria-label="退出房间"
-              onClick={onLeaveRoom}
-            />
-            <div style={{ minWidth: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-                <span
-                  style={{
-                    fontWeight: 700,
-                    fontSize: '1.02rem',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap'
-                  }}
-                >
-                  {roomView.room.title}
-                </span>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const ok = await copyText(roomView.room.code);
-                    notify.success(ok ? `已复制房间码：${roomView.room.code}` : `房间码：${roomView.room.code}`);
-                  }}
-                  style={{
-                    border: `1px solid ${tokens.colorBrandStroke1}`,
-                    background: tokens.colorBrandBackground2,
-                    color: tokens.colorBrandForeground1,
-                    borderRadius: 7,
-                    padding: '2px 8px',
-                    fontFamily: 'monospace',
-                    fontWeight: 700,
-                    fontSize: '0.8rem',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    cursor: 'pointer'
-                  }}
-                >
-                  {roomView.room.code}
-                  <Copy16Regular style={{ fontSize: 13 }} />
-                </button>
-                {roomView.room.blindMode && (
-                  <Badge appearance="tint" color="warning" size="small">
-                    盲评中
-                  </Badge>
-                )}
-                {roomView.room.status === 'closed' && (
-                  <Badge appearance="tint" color="danger" size="small">
-                    已结束
-                  </Badge>
-                )}
-              </div>
-              <div style={{ fontSize: '0.76rem', color: tokens.colorNeutralForeground3 }}>
-                {posLabel}
-                {roleLabel}
-              </div>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-            <Tooltip content="WebSocket 实时同步连接状态与往返延迟" relationship="description">
+      <header className="room-chrome">
+        <div className="room-topbar">
+          <Button
+            appearance="subtle"
+            className="touch-icon"
+            icon={<ArrowLeft20Regular />}
+            aria-label="退出房间"
+            onClick={onLeaveRoom}
+          />
+          <div className="room-topbar-identity">
+            <h1 className="room-name" title={roomView.room.title}>{roomView.room.title}</h1>
+            <div className="room-topbar-status">
+              <span className="room-role" title={`${posLabel}${roleLabel}`}>{posLabel}{roleLabel}</span>
               <Badge
                 appearance="tint"
                 color={wsStatus === 'connected' ? 'success' : wsStatus === 'connecting' ? 'warning' : 'danger'}
-                size="medium"
+                size="small"
               >
-                {wsStatus === 'connected'
-                  ? rttMs != null
-                    ? `实时 · ${rttMs}ms`
-                    : '已同步'
-                  : wsStatus === 'connecting'
-                  ? '重连中'
-                  : '离线'}
+                {wsStatus === 'connected' ? '已同步' : wsStatus === 'connecting' ? '重连中' : '离线'}
+                {wsStatus === 'connected' && rttMs != null && <span className="desktop-only"> · {rttMs}ms</span>}
               </Badge>
+              {roomView.room.blindMode && (
+                <Badge appearance="tint" color="warning" size="small">
+                  盲评中
+                </Badge>
+              )}
+              {roomView.room.status === 'closed' && (
+                <Badge appearance="tint" color="danger" size="small">
+                  已结束
+                </Badge>
+              )}
+            </div>
+          </div>
+          <div className="room-topbar-actions">
+            <Tooltip content={`复制房间码 ${roomView.room.code}`} relationship="label">
+              <Button
+                appearance="subtle"
+                className="touch-icon"
+                icon={<Copy16Regular />}
+                onClick={async () => {
+                  const ok = await copyText(roomView.room.code);
+                  notify.success(ok ? `已复制房间码：${roomView.room.code}` : `房间码：${roomView.room.code}`);
+                }}
+              >
+                <span className="desktop-only room-code">{roomView.room.code}</span>
+              </Button>
             </Tooltip>
 
             <Button
               appearance="subtle"
-              size="small"
+              className="touch-icon"
               icon={themeMode === 'dark' ? <WeatherSunny20Regular /> : <WeatherMoon20Regular />}
               onClick={onToggleTheme}
               aria-label="切换明暗主题"
             />
 
             <Button
-              appearance="secondary"
-              size="small"
+              appearance="subtle"
+              className="touch-icon"
               icon={<People20Regular />}
+              aria-label={`在线成员，${onlineCount}/${roomView.interviewers.length} 人在线`}
               onClick={() => setPresenceOpen(true)}
             >
-              {onlineCount}/{roomView.interviewers.length} 在线
+              <span className="desktop-only">{onlineCount}/{roomView.interviewers.length} 在线</span>
             </Button>
           </div>
         </div>
+        <CandidateQueueBar
+          roomView={roomView}
+          selectedCandidateId={selectedCandidateId}
+          windowStart={windowStart}
+          myScale={myScale}
+          onSelectCandidate={onSelectCandidate}
+          onStepCandidate={onStepCandidate}
+          onShiftWindow={onShiftWindow}
+          onJumpActive={onJumpActiveCandidate}
+          onOpenAllDrawer={() => setCandDrawerOpen(true)}
+        />
       </header>
-
-      {/* Top 4-Candidate Queue Bar */}
-      <CandidateQueueBar
-        roomView={roomView}
-        selectedCandidateId={selectedCandidateId}
-        windowStart={windowStart}
-        myScale={myScale}
-        onSelectCandidate={onSelectCandidate}
-        onStepCandidate={onStepCandidate}
-        onShiftWindow={onShiftWindow}
-        onJumpActive={onJumpActiveCandidate}
-        onOpenAllDrawer={() => setCandDrawerOpen(true)}
-      />
 
       {/* Desktop Sidebar + Main Content Workspace */}
       <div
         className="room-main-pad"
-        style={{
-          width: '100%',
-          maxWidth: 1320,
-          margin: '0 auto',
-          padding: '18px 16px 36px',
-          flex: 1,
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1fr)',
-          gap: 18
-        }}
       >
         <div
           style={{
@@ -662,7 +599,7 @@ export const RoomWorkspaceView: React.FC<RoomWorkspaceViewProps> = ({
                           {intv.name}
                         </strong>
                       </span>
-                      <Badge appearance="tint" color={intv.online ? 'success' : 'subtle'} size="small">
+                      <Badge appearance="tint" color={intv.online ? 'success' : 'subtle'} size="small" style={{ flexShrink: 0 }}>
                         {intv.online ? '在线' : '离线'}
                       </Badge>
                     </div>
@@ -709,6 +646,7 @@ export const RoomWorkspaceView: React.FC<RoomWorkspaceViewProps> = ({
                   <button
                     key={tab.key}
                     type="button"
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => onChangeTab(tab.key)}
                     style={{
                       position: 'relative',
@@ -806,15 +744,8 @@ export const RoomWorkspaceView: React.FC<RoomWorkspaceViewProps> = ({
 
       {/* Mobile Safe-Area Bottom Navigation Bar */}
       <nav
-        className="mobile-bottom-nav fluent-acrylic"
-        aria-label="移动端底部导航"
-        style={{
-          borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
-          alignItems: 'center',
-          justifyContent: 'space-around',
-          paddingLeft: 8,
-          paddingRight: 8
-        }}
+        className="mobile-bottom-nav"
+        aria-label="房间功能切换"
       >
         {navItems.map((tab) => {
           const active = activeTab === tab.key;
@@ -822,36 +753,11 @@ export const RoomWorkspaceView: React.FC<RoomWorkspaceViewProps> = ({
             <button
               key={tab.key}
               type="button"
+              className="room-nav-button"
+              aria-current={active ? 'page' : undefined}
               onClick={() => onChangeTab(tab.key)}
-              style={{
-                position: 'relative',
-                flex: 1,
-                border: 'none',
-                background: 'transparent',
-                color: active ? tokens.colorBrandForeground1 : tokens.colorNeutralForeground3,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 3,
-                padding: '6px 4px',
-                fontSize: '0.72rem',
-                fontWeight: active ? 700 : 500,
-                cursor: 'pointer'
-              }}
             >
-              <span
-                style={{
-                  width: 44,
-                  height: 28,
-                  borderRadius: 999,
-                  background: active ? tokens.colorBrandBackground2 : 'transparent',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  transition: 'background 160ms ease'
-                }}
-              >
+              <span className="room-nav-icon" aria-hidden="true">
                 {tab.icon}
               </span>
               <span>{tab.shortLabel}</span>
