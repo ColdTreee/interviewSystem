@@ -173,10 +173,11 @@ export function createAppServer({ dataDir, host = SERVER_CONFIG.HOST, port = SER
           const viewerScored = Boolean(view.myScores?.[candId]?.status === 'submitted');
           const isSelf = client.interviewerId && client.interviewerId === extraEvent.payload.interviewerId;
           if (!viewerScored && !isSelf) {
+            const { turnedAt: _omitTurn, createdAt: _omitCreated, ...restPayload } = extraEvent.payload;
             client.ws.sendJson({
               type: extraEvent.type,
               payload: {
-                ...extraEvent.payload,
+                ...restPayload,
                 weightedTotal: null,
                 masked: true
               }
@@ -184,7 +185,18 @@ export function createAppServer({ dataDir, host = SERVER_CONFIG.HOST, port = SER
             continue;
           }
         }
-        client.ws.sendJson(extraEvent);
+        if (
+          client.role !== 'admin' &&
+          (extraEvent.type === 'turn_around_event' || extraEvent.type === 'regret_event')
+        ) {
+          const { turnedAt: _omitTurn, createdAt: _omitCreated, ...safePayload } = extraEvent.payload;
+          client.ws.sendJson({
+            type: extraEvent.type,
+            payload: safePayload
+          });
+        } else {
+          client.ws.sendJson(extraEvent);
+        }
       }
     }
   }
@@ -392,6 +404,8 @@ export function createAppServer({ dataDir, host = SERVER_CONFIG.HOST, port = SER
           position: body.position,
           criteria: body.criteria,
           candidates: body.candidates,
+          csvText: body.csvText,
+          dedupeByName: body.dedupeByName,
           blindMode: body.blindMode,
           createdBy: user.username
         });
@@ -438,7 +452,14 @@ export function createAppServer({ dataDir, host = SERVER_CONFIG.HOST, port = SER
         requireAdmin(req);
         const code = match[1].toUpperCase();
         const body = await readJsonBody(req);
-        const added = store.addCandidates(code, body.candidates ?? body);
+        const payload =
+          body &&
+          typeof body === 'object' &&
+          !Array.isArray(body) &&
+          (body.csvText !== undefined || body.mergeExisting !== undefined || body.dedupeByName !== undefined)
+            ? body
+            : (body.candidates ?? body);
+        const added = store.addCandidates(code, payload);
         broadcastRoomState(code);
         const view = store.computeRoomView(code, {
           viewerRole: 'admin',
@@ -616,7 +637,6 @@ export function createAppServer({ dataDir, host = SERVER_CONFIG.HOST, port = SER
 
         sendJson(res, 200, {
           alreadyTurned: result.alreadyTurned,
-          turnedAt: result.turnedAt,
           usedTurns: result.usedTurns,
           remainingTurns: result.remainingTurns,
           localSaveInfo: result.localSaveInfo,
@@ -708,7 +728,7 @@ export function createAppServer({ dataDir, host = SERVER_CONFIG.HOST, port = SER
         }
 
         if (format === 'json') {
-          const payload = JSON.stringify(store.buildExportJson(code), null, 2);
+          const payload = JSON.stringify(store.buildExportJson(code, { includeTurnedAt: isAdmin }), null, 2);
           res.writeHead(200, {
             'Content-Type': 'application/json; charset=utf-8',
             'Content-Disposition': `attachment; filename="interview_${code}.json"`,
@@ -718,7 +738,7 @@ export function createAppServer({ dataDir, host = SERVER_CONFIG.HOST, port = SER
           return;
         }
 
-        const csv = store.generateRoomCsv(code);
+        const csv = store.generateRoomCsv(code, { includeTurnedAt: isAdmin });
         res.writeHead(200, {
           'Content-Type': 'text/csv; charset=utf-8',
           'Content-Disposition': `attachment; filename="interview_${code}.csv"`,
@@ -875,7 +895,6 @@ export function createAppServer({ dataDir, host = SERVER_CONFIG.HOST, port = SER
               type: 'turn_around_ack',
               requestId: msg.requestId || null,
               alreadyTurned: result.alreadyTurned,
-              turnedAt: result.turnedAt,
               usedTurns: result.usedTurns,
               remainingTurns: result.remainingTurns,
               localSaveInfo: result.localSaveInfo

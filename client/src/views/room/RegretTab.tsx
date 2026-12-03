@@ -246,9 +246,11 @@ export const RegretTab: React.FC<RegretTabProps> = ({
                         </Badge>
                         <strong>{log.candidateName}</strong>
                       </span>
-                      <span style={{ fontSize: '0.78rem', color: tokens.colorNeutralForeground3 }}>
-                        {formatTime(log.createdAt)}
-                      </span>
+                      {role === 'admin' && (
+                        <span style={{ fontSize: '0.78rem', color: tokens.colorNeutralForeground3 }}>
+                          {formatTime(log.createdAt)}
+                        </span>
+                      )}
                     </div>
                   );
                 })}

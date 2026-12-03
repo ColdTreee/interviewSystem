@@ -15,11 +15,25 @@ export interface Criterion {
   description?: string;
 }
 
+export interface CandidateProfileField {
+  label: string;
+  value: string;
+  category?: 'tag' | 'long' | 'meta';
+}
+
+export interface CandidateInput {
+  name: string;
+  role?: string;
+  resumeNote?: string;
+  profileFields?: CandidateProfileField[];
+}
+
 export interface Candidate {
   id: string;
   name: string;
   role?: string;
   resumeNote?: string;
+  profileFields?: CandidateProfileField[];
   createdAt?: string;
 }
 
@@ -70,7 +84,10 @@ export interface EvaluationSummary {
   scoreScale?: ScoreScale;
   raschMappedTotal?: number | null;
   dimensions?: Record<string, number> | null;
+  raschDimensions?: Record<string, number> | null;
   turnedAround: boolean | null;
+  turnedAt?: string | null;
+  viaRegret?: boolean;
   comment?: string | null;
   updatedAt?: string;
 }
@@ -125,6 +142,17 @@ export interface RoomInfo {
   criteria: Criterion[];
 }
 
+export interface AdminTurnLog {
+  candidateId: string;
+  candidateName: string;
+  interviewerId: string;
+  interviewerName: string;
+  interviewerTitle?: string;
+  interviewerAvatarUrl?: string | null;
+  turnedAt: string | null;
+  viaRegret?: boolean;
+}
+
 export interface RoomView {
   room: RoomInfo;
   candidates: Candidate[];
@@ -133,6 +161,7 @@ export interface RoomView {
   myScores?: Record<string, ScoreRecord>;
   myTurns?: string[];
   myRegrets?: RegretLog[];
+  adminTurnLogs?: AdminTurnLog[];
   maxTurnArounds?: number;
   maxRegretPills?: number;
   leaderboard: LeaderboardItem[];

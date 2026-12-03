@@ -14,6 +14,7 @@ import {
   WeatherSunny20Regular
 } from '@fluentui/react-icons';
 import type {
+  CandidateInput,
   EvaluationSummary,
   Interviewer,
   LeaderboardItem,
@@ -42,6 +43,7 @@ import { notify } from '../components/overlays/ToastHost';
 import { ConfirmDialog } from '../components/overlays/ConfirmDialog';
 import { PresenceDrawer } from '../drawers/PresenceDrawer';
 import { CandidateQueueDrawer } from '../drawers/CandidateQueueDrawer';
+import { CandidateInfoDrawer } from '../drawers/CandidateInfoDrawer';
 import { EvaluationDetailDrawer } from '../drawers/EvaluationDetailDrawer';
 import { AdminJoinScorerDrawer } from '../drawers/AdminJoinScorerDrawer';
 import { CandidateQueueBar } from './room/CandidateQueueBar';
@@ -134,6 +136,7 @@ export const RoomWorkspaceView: React.FC<RoomWorkspaceViewProps> = ({
   // Tier 2 Drawers
   const [presenceOpen, setPresenceOpen] = React.useState(false);
   const [candDrawerOpen, setCandDrawerOpen] = React.useState(false);
+  const [infoCandidateId, setInfoCandidateId] = React.useState<string | null>(null);
   const [adminAttachOpen, setAdminAttachOpen] = React.useState(false);
   const [detailTarget, setDetailTarget] = React.useState<{
     item: LeaderboardItem;
@@ -394,14 +397,23 @@ export const RoomWorkspaceView: React.FC<RoomWorkspaceViewProps> = ({
     }
   };
 
-  const handleAddCandidates = async (lines: string[]) => {
+  const handleAddCandidates = async (payload: {
+    candidates: Array<string | CandidateInput>;
+    mergeExisting?: boolean;
+  }) => {
     try {
       const res = await apiRequest<{ added: unknown[]; view: RoomView }>(
         `/api/admin/rooms/${encodeURIComponent(roomView.room.code)}/candidates`,
-        { method: 'POST', body: { candidates: lines } }
+        {
+          method: 'POST',
+          body: {
+            candidates: payload.candidates,
+            mergeExisting: payload.mergeExisting
+          }
+        }
       );
       onApplyRoomView(res.view);
-      notify.success(`已成功添加 ${res.added.length} 位候选人`);
+      notify.success(`已成功导入 ${res.added.length} 位候选人信息`);
     } catch (err: any) {
       notify.error(err?.message || '添加候选人失败');
     }
@@ -740,6 +752,9 @@ export const RoomWorkspaceView: React.FC<RoomWorkspaceViewProps> = ({
                   }}
                   onOpenAdminAttachDrawer={() => setAdminAttachOpen(true)}
                   onSetActiveCandidate={handleSetActiveCandidate}
+                  onOpenCandidateInfo={() => {
+                    if (selectedCandidateId) setInfoCandidateId(selectedCandidateId);
+                  }}
                 />
               )}
 
@@ -776,6 +791,7 @@ export const RoomWorkspaceView: React.FC<RoomWorkspaceViewProps> = ({
                   onTriggerLocalSave={handleTriggerLocalSave}
                   onAddCandidates={handleAddCandidates}
                   onSetActiveCandidate={handleSetActiveCandidate}
+                  onInspectCandidate={(id) => setInfoCandidateId(id)}
                   onRequestDeleteCandidate={(id, name) => setPendingDeleteCand({ id, name })}
                 />
               )}
@@ -825,6 +841,18 @@ export const RoomWorkspaceView: React.FC<RoomWorkspaceViewProps> = ({
         isScorer={Boolean(interviewerId)}
         onJumpCandidate={onJumpCandidateFromDrawer}
         onSetActiveCandidate={role === 'admin' ? handleSetActiveCandidate : undefined}
+      />
+
+      <CandidateInfoDrawer
+        open={Boolean(infoCandidateId)}
+        onClose={() => setInfoCandidateId(null)}
+        candidate={roomView.candidates.find((c) => c.id === infoCandidateId) || null}
+        candidates={roomView.candidates}
+        activeCandidateId={roomView.room.activeCandidateId}
+        onSelectCandidate={(candId) => {
+          setInfoCandidateId(candId);
+          onSelectCandidate(candId);
+        }}
       />
 
       <EvaluationDetailDrawer

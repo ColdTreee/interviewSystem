@@ -11,6 +11,7 @@ import {
 } from '@fluentui/react-components';
 import {
   Checkmark20Regular,
+  ContactCard16Regular,
   LockClosed16Regular,
   Save20Regular,
   Star20Filled,
@@ -19,6 +20,7 @@ import {
 import type { RoomView, ScoreDraft, ScoreScale } from '../../types';
 import {
   MAX_TURN_AROUNDS,
+  clampToScale,
   computeWeightedTotal,
   formatScoreInScale,
   getDimChartLabel,
@@ -44,6 +46,7 @@ export interface ScoringTabProps {
   onOpenTurnConfirm: () => void;
   onOpenAdminAttachDrawer: () => void;
   onSetActiveCandidate: (candId: string) => void;
+  onOpenCandidateInfo: () => void;
 }
 
 type ScoreViewMode = 'split' | 'radar' | 'sliders';
@@ -61,7 +64,8 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
   onSubmitScore,
   onOpenTurnConfirm,
   onOpenAdminAttachDrawer,
-  onSetActiveCandidate
+  onSetActiveCandidate,
+  onOpenCandidateInfo
 }) => {
   const [isWideDesktop, setIsWideDesktop] = React.useState(
     typeof window !== 'undefined' ? window.innerWidth >= 1180 : false
@@ -70,6 +74,7 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
   const [viewMode, setViewMode] = React.useState<ScoreViewMode>(() =>
     typeof window !== 'undefined' && window.innerWidth >= 1180 ? 'split' : interviewerId ? 'sliders' : 'radar'
   );
+  const [radarSource, setRadarSource] = React.useState<'raw' | 'rasch'>('raw');
   const [submitting, setSubmitting] = React.useState<'draft' | 'submitted' | null>(null);
   React.useEffect(() => {
     const mq = window.matchMedia('(max-width: 1023px)');
@@ -130,7 +135,7 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
       : serverScore?.status === 'submitted'
         ? `已归档「${cand.name}」的评分，仍可随时微调分项滑块或修改备注并同步更新。`
         : isActiveCand
-          ? '当前候选人正在面试，请结合现场表现拖动滑块打分；确认录用意向可点亮「为TA转身」。'
+          ? '当前候选人正在面试，请结合表现评定分项得分，并在多维图页面参考能力图形决定是否「为TA转身」。'
           : '当前查看非现场面试候选人，可预先浏览信息、录入分项打分或补充面评备注。';
 
   const lbItem = roomView.leaderboard.find((x) => x.candidate.id === cand.id);
@@ -143,6 +148,21 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
     !interviewerId && lbItem?.averageScore != null
       ? lbItem.averageScore
       : computeWeightedTotal(roomView.room.criteria, draft?.dimensions, scaleCfg.defaultVal);
+
+  const dimChartLabel = getDimChartLabel(roomView.room.criteria);
+  const raschDimensionsInDisplayScale = React.useMemo(() => {
+    const rawRasch = lbItem?.raschDimensionAverages;
+    if (!rawRasch) return null;
+    if (displayMax === 100) return rawRasch;
+    const scaled: Record<string, number> = {};
+    for (const c of roomView.room.criteria) {
+      const val100 = rawRasch[c.id];
+      if (val100 != null && Number.isFinite(val100)) {
+        scaled[c.id] = clampToScale((val100 / 100) * displayMax, displayMax);
+      }
+    }
+    return scaled;
+  }, [lbItem?.raschDimensionAverages, displayMax, roomView.room.criteria]);
 
   const showRadar = viewMode === 'radar' || (isWideDesktop && viewMode === 'split');
   const showSliders = viewMode === 'sliders' || (isWideDesktop && viewMode === 'split');
@@ -288,8 +308,17 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
               <div className="score-candidate-note">{[cand.role, cand.resumeNote].filter(Boolean).join(' · ')}</div>
             )}
 
-            {role === 'admin' && !isActiveCand && (
-              <div style={{ marginTop: 10 }}>
+            <div className="score-candidate-actions">
+              <Button
+                size="small"
+                appearance="secondary"
+                icon={<ContactCard16Regular />}
+                onClick={onOpenCandidateInfo}
+              >
+                查看面试信息
+              </Button>
+
+              {role === 'admin' && !isActiveCand && (
                 <Button
                   size="small"
                   appearance="secondary"
@@ -298,8 +327,8 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
                 >
                   设为全体当前面试候选人
                 </Button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
           <div className="score-heading-actions">
@@ -348,28 +377,6 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
           </MessageBar>
         )}
 
-        {interviewerId && (
-          <div className="score-turn">
-            <Button
-              className="score-turn-button"
-              appearance="primary"
-              icon={<Star20Filled />}
-              disabled={isTurnedForCand || isClosed || !isActiveCand || remainingTurns <= 0}
-              onClick={onOpenTurnConfirm}
-            >
-              {isTurnedForCand
-                ? '已为TA转身'
-                : isClosed
-                  ? '房间已结束'
-                  : !isActiveCand
-                    ? '仅当前面试者可转身'
-                    : remainingTurns <= 0
-                      ? '转身机会已用完'
-                      : `为TA转身 · 剩余 ${remainingTurns}/${maxTurns}`}
-            </Button>
-          </div>
-        )}
-
         {/* Evaluation Workspace: Split / Radar / Sliders */}
         <div
           style={{
@@ -383,27 +390,86 @@ export const ScoringTab: React.FC<ScoringTabProps> = ({
           }}
         >
           {showRadar && (
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 18,
-                padding: '10px 4px'
-              }}
-            >
-              <AnimatedRadarChart
-                criteria={roomView.room.criteria}
-                dimensions={displayDimensions}
-                maxScore={displayMax}
-                compact={isMobile}
-                showLegend={!isMobile}
-                interactive={canScore && !isMobile}
-                disabled={!canScore}
-                step={scaleCfg.step}
-                onChangeDimension={isMobile ? undefined : (critId, val) => onUpdateDimension(cand.id, critId, val)}
-                onFocusCriterion={isMobile ? undefined : handleFocusCriterion}
-              />
+            <div className="score-radar-pane">
+              <div className="score-radar-toolbar">
+                <SegmentedSwitch<'raw' | 'rasch'>
+                  layoutId="score-radar-source"
+                  size="xs"
+                  fullWidth={false}
+                  ariaLabel="多维图数据源切换"
+                  value={radarSource}
+                  onChange={setRadarSource}
+                  options={[
+                    {
+                      value: 'raw',
+                      label: isSpectatorPreview ? `原始${dimChartLabel}` : `我的${dimChartLabel}`
+                    },
+                    {
+                      value: 'rasch',
+                      label: `其他评委的${dimChartLabel}`
+                    }
+                  ]}
+                />
+                {radarSource === 'rasch' && (
+                  <span className="score-radar-caption">
+                    多面 Rasch 模型校准 · 消除评委给分松紧偏差
+                  </span>
+                )}
+              </div>
+
+              {radarSource === 'rasch' && lbItem?.blindMasked ? (
+                <div className="score-radar-empty">
+                  🔒 盲评保护中：请先提交本人对该应聘者的评分，解锁后即可查看经多面 Rasch 算法纠正后的{dimChartLabel}。
+                </div>
+              ) : radarSource === 'rasch' && !raschDimensionsInDisplayScale ? (
+                <div className="score-radar-empty">
+                  当前应聘者暂无已提交评分；提交评分后将自动生成经多面 Rasch 算法纠正后的{dimChartLabel}。
+                </div>
+              ) : (
+                <AnimatedRadarChart
+                  criteria={roomView.room.criteria}
+                  dimensions={radarSource === 'rasch' ? raschDimensionsInDisplayScale : displayDimensions}
+                  compareDimensions={
+                    radarSource === 'rasch' && interviewerId ? (draft?.dimensions || null) : null
+                  }
+                  primaryLabel={radarSource === 'rasch' ? '算法纠正均分' : '当前评分'}
+                  compareLabel="我的当前打分"
+                  maxScore={displayMax}
+                  compact={isMobile}
+                  showLegend={!isMobile}
+                  interactive={radarSource === 'raw' && canScore && !isMobile}
+                  disabled={!canScore || radarSource === 'rasch'}
+                  step={scaleCfg.step}
+                  onChangeDimension={
+                    radarSource === 'raw' && !isMobile
+                      ? (critId, val) => onUpdateDimension(cand.id, critId, val)
+                      : undefined
+                  }
+                  onFocusCriterion={isMobile ? undefined : handleFocusCriterion}
+                />
+              )}
+
+              {interviewerId && (
+                <div className="score-turn score-turn-under-radar">
+                  <Button
+                    className="score-turn-button"
+                    appearance="primary"
+                    icon={<Star20Filled />}
+                    disabled={isTurnedForCand || isClosed || !isActiveCand || remainingTurns <= 0}
+                    onClick={onOpenTurnConfirm}
+                  >
+                    {isTurnedForCand
+                      ? '已为TA转身'
+                      : isClosed
+                        ? '房间已结束'
+                        : !isActiveCand
+                          ? '仅当前面试者可转身'
+                          : remainingTurns <= 0
+                            ? '转身机会已用完'
+                            : `为TA转身 · 剩余 ${remainingTurns}/${maxTurns}`}
+                  </Button>
+                </div>
+              )}
             </div>
           )}
 

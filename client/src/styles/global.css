@@ -504,6 +504,63 @@ html, body {
   margin-top: 4px;
   color: var(--colorNeutralForeground2);
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.score-candidate-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.score-radar-pane {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 4px 10px;
+}
+
+.score-radar-toolbar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.score-radar-caption {
+  font-size: 0.74rem;
+  color: var(--colorNeutralForeground3);
+}
+
+.score-radar-empty {
+  width: 100%;
+  max-width: 360px;
+  padding: 28px 18px;
+  border-radius: 12px;
+  background: var(--colorNeutralBackground2);
+  border: 1px dashed var(--colorNeutralStroke1);
+  color: var(--colorNeutralForeground2);
+  font-size: 0.84rem;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.score-turn-under-radar {
+  width: 100%;
+  max-width: 340px;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+.score-turn-under-radar .score-turn-button {
+  width: 100%;
 }
 
 .score-total-editorial {

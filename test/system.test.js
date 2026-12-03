@@ -632,6 +632,10 @@ test('5. Fluent 2 Vite frontend serves PWA meta, built JS/CSS assets, mobile saf
     assert.ok(combinedJs.includes('看漏眼了'));
     assert.ok(combinedJs.includes('为TA转身'));
     assert.ok(combinedJs.includes('后悔药'));
+    assert.ok(combinedJs.includes('算法纠正'));
+    assert.ok(combinedJs.includes('查看面试信息'));
+    assert.ok(combinedJs.includes('导入信息表'));
+    assert.ok(combinedJs.includes('评委转身时间记录'));
     assert.ok(combinedJs.includes('admin-stats-strip'));
     assert.ok(!combinedJs.includes('leaderboard-stats-strip'), 'Top 4 KPI strip should only appear in admin tab');
     assert.ok(!combinedJs.includes('未填写面评备注'), 'Empty remarks should not render placeholder');
@@ -893,6 +897,106 @@ test('7. Mixed 5/10/100 scoring scales unify to 100-point raw & Rasch leaderboar
     assert.ok(csvText.includes('Rasch真实排名'));
     assert.ok(csvText.includes('Rasch真实分(百分制)'));
     assert.ok(csvText.includes('5分制'));
+  } finally {
+    await app.close();
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('8. Questionnaire CSV import (multi-line quotes & duplicate merge) and admin-only turn-around timestamps', async () => {
+  const dataDir = createTempDataDir();
+  const { app, baseUrl } = await startTestServer(dataDir);
+
+  try {
+    const login = await jsonFetch(`${baseUrl}/api/admin/login`, {
+      method: 'POST',
+      body: { username: 'admin', password: 'admin123' }
+    });
+    const token = login.data.token;
+
+    const sampleCsv = [
+      '提交时间,填写ID,答题时间,姓名,考研 or 就业 ？,能否接受暑期集训？,个人简介',
+      '2026-12-02 21:24:35,20261202212435100899436,2分37秒,徐可,就业,可以,"我是软件264班徐可，电子与信息工程学院26级新生。\n我向往逸凡创新团队，希望一起探索AI创新项目。"',
+      '2026-12-02 21:28:10,20261202212810203325338,5分28秒,王富兴,考研,可以,     旧版简介内容',
+      '2026-12-02 21:39:23,20261202213922643335791,5分57秒,刘震,就业,不可以,我是辽宁大连人，喜欢运动比如篮球和跑步。',
+      '2026-12-03 13:11:35,20261203131135146315116,3分37秒,王富兴,考研,可以,   新版简介：目前正在尝试计算机博弈大赛，研发Bot'
+    ].join('\n');
+
+    const created = await jsonFetch(`${baseUrl}/api/admin/rooms`, {
+      method: 'POST',
+      token,
+      body: {
+        title: '招新面试场',
+        csvText: sampleCsv,
+        dedupeByName: true
+      }
+    });
+    assert.equal(created.status, 201);
+    const roomCode = created.data.room.code;
+    const candidates = created.data.room.candidates;
+
+    // 4 rows with 1 duplicate (王富兴) -> 3 unique candidates
+    assert.equal(candidates.length, 3);
+
+    const xuke = candidates.find((c) => c.name === '徐可');
+    assert.ok(xuke, 'Expected 徐可 to be imported');
+    assert.ok(xuke.resumeNote.includes('电子与信息工程学院26级新生'));
+    assert.ok(xuke.resumeNote.includes('\n我向往逸凡创新团队'));
+    assert.ok(Array.isArray(xuke.profileFields) && xuke.profileFields.length >= 4);
+
+    const wang = candidates.find((c) => c.name === '王富兴');
+    assert.ok(wang, 'Expected 王富兴 to be deduplicated');
+    assert.ok(wang.resumeNote.includes('研发Bot'), 'Duplicate submission should keep latest bio');
+    assert.ok(!wang.resumeNote.includes('旧版简介内容'));
+
+    const liu = candidates.find((c) => c.name === '刘震');
+    assert.ok(liu, 'Expected 刘震 to be imported');
+    assert.ok(liu.role.includes('就业'));
+    assert.ok(liu.role.includes('暑期集训:不可以'));
+
+    // Interviewer joins and turns around for active candidate (徐可)
+    const avRes = await jsonFetch(`${baseUrl}/api/rooms/${roomCode}/avatars`);
+    const joined = await jsonFetch(`${baseUrl}/api/rooms/${roomCode}/join`, {
+      method: 'POST',
+      body: { name: '评委甲', title: '组长', avatar: avRes.data.avatars[0].id }
+    });
+    const intId = joined.data.interviewer.id;
+
+    const turnRes = await jsonFetch(`${baseUrl}/api/rooms/${roomCode}/turn-around`, {
+      method: 'POST',
+      body: { candidateId: xuke.id, interviewerId: intId }
+    });
+    assert.equal(turnRes.status, 200);
+    assert.equal(turnRes.data.turnedAt, undefined, 'Interviewer turn-around API response must not expose turnedAt');
+
+    // Non-admin room view must NOT expose turnedAt or adminTurnLogs
+    const intViewRes = await jsonFetch(`${baseUrl}/api/rooms/${roomCode}?interviewerId=${intId}`);
+    assert.equal(intViewRes.status, 200);
+    assert.equal(intViewRes.data.view.adminTurnLogs, undefined);
+    const intXukeLb = intViewRes.data.view.leaderboard.find((x) => x.candidate.id === xuke.id);
+    assert.equal(intXukeLb.turnedInterviewers[0].turnedAt, null);
+    assert.equal(intXukeLb.evaluations[0].turnedAt, null);
+
+    // Admin room view MUST receive adminTurnLogs and ISO turnedAt
+    const adminViewRes = await jsonFetch(`${baseUrl}/api/rooms/${roomCode}?role=admin`, { token });
+    assert.equal(adminViewRes.status, 200);
+    assert.ok(Array.isArray(adminViewRes.data.view.adminTurnLogs));
+    assert.equal(adminViewRes.data.view.adminTurnLogs.length, 1);
+    const turnLog = adminViewRes.data.view.adminTurnLogs[0];
+    assert.equal(turnLog.candidateName, '徐可');
+    assert.equal(turnLog.interviewerName, '评委甲');
+    assert.ok(typeof turnLog.turnedAt === 'string' && turnLog.turnedAt.length > 10);
+
+    // Admin CSV export includes turnedAt, while non-admin CSV export omits it
+    const adminCsvRes = await fetch(`${baseUrl}/api/rooms/${roomCode}/export?format=csv&token=${token}`);
+    assert.equal(adminCsvRes.status, 200);
+    const adminCsv = await adminCsvRes.text();
+    assert.ok(adminCsv.includes(turnLog.turnedAt), 'Admin CSV export should include turnedAt timestamp');
+
+    const intCsvRes = await fetch(`${baseUrl}/api/rooms/${roomCode}/export?format=csv&interviewerId=${intId}`);
+    assert.equal(intCsvRes.status, 200);
+    const intCsv = await intCsvRes.text();
+    assert.ok(!intCsv.includes(turnLog.turnedAt), 'Non-admin CSV export must not leak turnedAt timestamp');
   } finally {
     await app.close();
     fs.rmSync(dataDir, { recursive: true, force: true });

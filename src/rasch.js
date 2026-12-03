@@ -252,8 +252,9 @@ export function computeManyFacetRasch({ candidates = [], criteria = [], scores =
 
     const fairScore = weightSum > 0 ? round1(weightedFairSum / weightSum) : 0;
 
-    // Bias-adjusted 100-point total for each rater's evaluation of this candidate
+    // Bias-adjusted 100-point total & per-dimension scores for each rater's evaluation of this candidate
     const mappedEvalTotals = {};
+    const mappedEvalDimensions = {};
     const candScores = scores[candId] || {};
     for (const [intId, sc] of Object.entries(candScores)) {
       if (!sc || sc.status !== 'submitted' || !sc.dimensions) continue;
@@ -261,22 +262,26 @@ export function computeManyFacetRasch({ candidates = [], criteria = [], scores =
       const raterAlpha = rIdx !== undefined ? alpha[rIdx] : 0;
       let adjWeightedSum = 0;
       let adjWeightSum = 0;
+      const adjDims = {};
       for (let i = 0; i < I; i++) {
         const crit = criteria[i];
         const pct = clamp(Number(sc.dimensions[crit.id] ?? 0), 0, 100);
         const rawEta = scoreToLogit(pct);
         const adjScore = expectedScore100(rawEta + raterAlpha);
+        adjDims[crit.id] = round1(adjScore);
         adjWeightedSum += adjScore * Number(crit.weight || 0);
         adjWeightSum += Number(crit.weight || 0);
       }
       mappedEvalTotals[intId] = adjWeightSum > 0 ? round1(adjWeightedSum / adjWeightSum) : sc.weightedTotal;
+      mappedEvalDimensions[intId] = adjDims;
     }
 
     candidateResults[candId] = {
       theta: Math.round(theta[n] * 1000) / 1000,
       fairScore,
       fairDimensionAverages,
-      mappedEvalTotals
+      mappedEvalTotals,
+      mappedEvalDimensions
     };
   }
 

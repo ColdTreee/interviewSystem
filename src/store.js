@@ -10,6 +10,7 @@ import {
   normalizeScoreScale
 } from './config.js';
 import { computeManyFacetRasch } from './rasch.js';
+import { isStructuredCandidateSheet, parseCandidateSheet } from './candidate-sheet.js';
 import { atomicWriteFileSync, clampScore, ensureDirSync, generateId, HttpError, round1 } from './utils.js';
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -69,6 +70,21 @@ function normalizeCriteria(rawCriteria) {
   return cleaned;
 }
 
+function normalizeProfileFields(rawFields) {
+  if (!Array.isArray(rawFields)) return [];
+  return rawFields
+    .map((f) => {
+      const label = typeof f?.label === 'string' ? f.label.trim() : '';
+      const value = typeof f?.value === 'string' ? f.value.trim() : '';
+      const category =
+        f?.category === 'meta' || f?.category === 'long' || f?.category === 'tag'
+          ? f.category
+          : undefined;
+      return label && value ? (category ? { label, value, category } : { label, value }) : null;
+    })
+    .filter(Boolean);
+}
+
 function normalizeCandidateInput(input) {
   if (typeof input === 'string') {
     const trimmed = input.trim();
@@ -77,7 +93,8 @@ function normalizeCandidateInput(input) {
     return {
       name: parts[0].trim(),
       role: (parts[1] || '').trim(),
-      resumeNote: (parts[2] || '').trim()
+      resumeNote: (parts[2] || '').trim(),
+      profileFields: []
     };
   }
   if (!input || typeof input !== 'object') return null;
@@ -86,8 +103,36 @@ function normalizeCandidateInput(input) {
   return {
     name,
     role: typeof input.role === 'string' ? input.role.trim() : '',
-    resumeNote: typeof input.resumeNote === 'string' ? input.resumeNote.trim() : ''
+    resumeNote: typeof input.resumeNote === 'string' ? input.resumeNote.trim() : '',
+    profileFields: normalizeProfileFields(input.profileFields)
   };
+}
+
+function expandCandidatePayload({ candidates, csvText, dedupeByName = true } = {}) {
+  const list = [];
+  if (typeof csvText === 'string' && csvText.trim()) {
+    if (isStructuredCandidateSheet(csvText)) {
+      const parsed = parseCandidateSheet(csvText, { dedupeByName });
+      list.push(...parsed.candidates);
+    } else {
+      const lines = csvText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      list.push(...lines);
+    }
+  }
+  if (typeof candidates === 'string' && candidates.trim()) {
+    if (isStructuredCandidateSheet(candidates)) {
+      const parsed = parseCandidateSheet(candidates, { dedupeByName });
+      list.push(...parsed.candidates);
+    } else {
+      const lines = candidates.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      list.push(...lines);
+    }
+  } else if (Array.isArray(candidates)) {
+    list.push(...candidates);
+  } else if (candidates && typeof candidates === 'object') {
+    list.push(candidates);
+  }
+  return list;
 }
 
 export function createStore(paths) {
@@ -164,8 +209,11 @@ export function createStore(paths) {
     return room.regrets;
   }
 
-  function generateRoomCsv(room) {
-    const view = computeRoomView(room, { viewerRole: 'admin', onlineMap: new Map() });
+  function generateRoomCsv(room, { includeTurnedAt = true } = {}) {
+    const view = computeRoomView(room, {
+      viewerRole: includeTurnedAt ? 'admin' : 'interviewer',
+      onlineMap: new Map()
+    });
     const lines = [];
 
     lines.push([
@@ -259,7 +307,7 @@ export function createStore(paths) {
           ev.weightedTotal ?? '',
           ev.raschMappedTotal ?? '',
           ev.turnedAround ? '已转身' : '未转身',
-          ev.turnedAt || '',
+          includeTurnedAt ? (ev.turnedAt || '') : '',
           ...room.criteria.map((c) => ev.dimensions?.[c.id] ?? ''),
           ev.comment || '',
           ev.submittedAt || ev.updatedAt || ''
@@ -271,8 +319,11 @@ export function createStore(paths) {
     return '\uFEFF' + lines.join('\r\n');
   }
 
-  function buildExportJson(room) {
-    const view = computeRoomView(room, { viewerRole: 'admin', onlineMap: new Map() });
+  function buildExportJson(room, { includeTurnedAt = true } = {}) {
+    const view = computeRoomView(room, {
+      viewerRole: includeTurnedAt ? 'admin' : 'interviewer',
+      onlineMap: new Map()
+    });
     return {
       exportedAt: new Date().toISOString(),
       room: {
@@ -287,7 +338,8 @@ export function createStore(paths) {
         updatedAt: room.updatedAt
       },
       leaderboard: view.leaderboard,
-      interviewers: view.interviewers
+      interviewers: view.interviewers,
+      ...(includeTurnedAt ? { adminTurnLogs: view.adminTurnLogs || [] } : {})
     };
   }
 
@@ -391,6 +443,8 @@ export function createStore(paths) {
       interviewers: interviewersMap
     });
 
+    const isAdminViewer = viewerRole === 'admin';
+    const adminTurnLogs = [];
     let hasAnyBlindMask = false;
     const myScores = {};
     const rawItems = room.candidates.map((candidate) => {
@@ -433,8 +487,21 @@ export function createStore(paths) {
             id: intId,
             name: intInfo.name,
             avatarUrl,
-            turnedAt: turnInfo.turnedAt
+            turnedAt: isAdminViewer ? (turnInfo.turnedAt || null) : null,
+            ...(isAdminViewer ? { viaRegret: Boolean(turnInfo.viaRegret) } : {})
           });
+          if (isAdminViewer) {
+            adminTurnLogs.push({
+              candidateId: candidate.id,
+              candidateName: candidate.name,
+              interviewerId: intId,
+              interviewerName: intInfo.name,
+              interviewerTitle: intInfo.title || '',
+              interviewerAvatarUrl: avatarUrl,
+              turnedAt: turnInfo.turnedAt || null,
+              viaRegret: Boolean(turnInfo.viaRegret)
+            });
+          }
         }
 
         const isSelf = viewerInterviewerId && intId === viewerInterviewerId;
@@ -449,11 +516,12 @@ export function createStore(paths) {
             weightedTotal: null,
             raschMappedTotal: null,
             dimensions: null,
+            raschDimensions: null,
             comment: '',
             status: sc?.status || 'none',
             turnedAround: null,
             turnedAt: null,
-            updatedAt: sc?.updatedAt || turnInfo?.turnedAt || null,
+            updatedAt: isAdminViewer ? (sc?.updatedAt || turnInfo?.turnedAt || null) : (sc?.updatedAt || null),
             submittedAt: sc?.submittedAt || null,
             masked: true
           });
@@ -472,11 +540,16 @@ export function createStore(paths) {
                 ? (raschCand?.mappedEvalTotals?.[intId] ?? sc?.weightedTotal ?? null)
                 : null,
             dimensions: sc?.dimensions ?? null,
+            raschDimensions:
+              sc?.status === 'submitted'
+                ? (raschCand?.mappedEvalDimensions?.[intId] ?? null)
+                : null,
             comment: sc?.comment || '',
             status: sc?.status || 'none',
             turnedAround: Boolean(turnInfo),
-            turnedAt: turnInfo?.turnedAt || null,
-            updatedAt: sc?.updatedAt || turnInfo?.turnedAt || null,
+            turnedAt: isAdminViewer ? (turnInfo?.turnedAt || null) : null,
+            ...(isAdminViewer && turnInfo ? { viaRegret: Boolean(turnInfo.viaRegret) } : {}),
+            updatedAt: isAdminViewer ? (sc?.updatedAt || turnInfo?.turnedAt || null) : (sc?.updatedAt || null),
             submittedAt: sc?.submittedAt || null,
             masked: false
           });
@@ -613,6 +686,10 @@ export function createStore(paths) {
       ? interviewers.find((i) => i.id === viewerInterviewerId) || null
       : null;
 
+    if (isAdminViewer) {
+      adminTurnLogs.sort((a, b) => (b.turnedAt || '').localeCompare(a.turnedAt || ''));
+    }
+
     return {
       room: {
         code: room.code,
@@ -638,6 +715,7 @@ export function createStore(paths) {
       myTurns: viewerInterviewerId ? (turnedCandIdsByInterviewer[viewerInterviewerId] || []) : [],
       myRegrets: viewerInterviewerId ? (regretsMap[viewerInterviewerId] || []) : [],
       myProfile,
+      ...(isAdminViewer ? { adminTurnLogs } : {}),
       maxTurnArounds: MAX_TURN_AROUNDS,
       maxRegretPills: MAX_REGRET_PILLS,
       localSaveInfo: {
@@ -651,7 +729,16 @@ export function createStore(paths) {
   load();
 
   return {
-    createRoom({ title, position = '', criteria, candidates = [], blindMode = false, createdBy = 'admin' }) {
+    createRoom({
+      title,
+      position = '',
+      criteria,
+      candidates = [],
+      csvText = '',
+      dedupeByName = true,
+      blindMode = false,
+      createdBy = 'admin'
+    }) {
       const cleanTitle = typeof title === 'string' ? title.trim() : '';
       if (!cleanTitle) {
         throw new HttpError(400, '面试房间名称不能为空');
@@ -661,19 +748,19 @@ export function createStore(paths) {
       const code = generateRoomCode();
       const now = new Date().toISOString();
 
+      const expandedCandidates = expandCandidatePayload({ candidates, csvText, dedupeByName });
       const candidateList = [];
-      if (Array.isArray(candidates)) {
-        for (const item of candidates) {
-          const parsed = normalizeCandidateInput(item);
-          if (parsed) {
-            candidateList.push({
-              id: generateId('cand'),
-              name: parsed.name,
-              role: parsed.role,
-              resumeNote: parsed.resumeNote,
-              createdAt: new Date(Date.now() + candidateList.length).toISOString()
-            });
-          }
+      for (const item of expandedCandidates) {
+        const parsed = normalizeCandidateInput(item);
+        if (parsed) {
+          candidateList.push({
+            id: generateId('cand'),
+            name: parsed.name,
+            role: parsed.role,
+            resumeNote: parsed.resumeNote,
+            ...(parsed.profileFields.length > 0 ? { profileFields: parsed.profileFields } : {}),
+            createdAt: new Date(Date.now() + candidateList.length).toISOString()
+          });
         }
       }
 
@@ -815,32 +902,68 @@ export function createStore(paths) {
       return { deleted: true, code: room.code };
     },
 
-    addCandidates(code, list) {
+    addCandidates(code, listOrOptions) {
       const room = requireRoom(code);
-      const items = Array.isArray(list) ? list : [list];
+      const isOptionsObj =
+        listOrOptions &&
+        typeof listOrOptions === 'object' &&
+        !Array.isArray(listOrOptions) &&
+        ('candidates' in listOrOptions || 'csvText' in listOrOptions);
+
+      const dedupeByName = isOptionsObj && listOrOptions.dedupeByName !== undefined
+        ? Boolean(listOrOptions.dedupeByName)
+        : true;
+      const mergeExisting = isOptionsObj && listOrOptions.mergeExisting !== undefined
+        ? Boolean(listOrOptions.mergeExisting)
+        : false;
+
+      const items = isOptionsObj
+        ? expandCandidatePayload({
+            candidates: listOrOptions.candidates,
+            csvText: listOrOptions.csvText,
+            dedupeByName
+          })
+        : expandCandidatePayload({ candidates: listOrOptions, dedupeByName });
+
       const added = [];
+      const updated = [];
+      const existingByName = new Map(
+        room.candidates.map((c) => [c.name.trim().toLowerCase(), c])
+      );
+
       for (const item of items) {
         const parsed = normalizeCandidateInput(item);
         if (!parsed) continue;
+        const nameKey = parsed.name.trim().toLowerCase();
+        if (mergeExisting && existingByName.has(nameKey)) {
+          const existingCand = existingByName.get(nameKey);
+          if (parsed.role) existingCand.role = parsed.role;
+          if (parsed.resumeNote) existingCand.resumeNote = parsed.resumeNote;
+          if (parsed.profileFields.length > 0) existingCand.profileFields = parsed.profileFields;
+          updated.push(existingCand);
+          continue;
+        }
         const cand = {
           id: generateId('cand'),
           name: parsed.name,
           role: parsed.role,
           resumeNote: parsed.resumeNote,
+          ...(parsed.profileFields.length > 0 ? { profileFields: parsed.profileFields } : {}),
           createdAt: new Date(Date.now() + added.length).toISOString()
         };
         room.candidates.push(cand);
+        existingByName.set(nameKey, cand);
         added.push(cand);
       }
-      if (added.length === 0) {
+      if (added.length === 0 && updated.length === 0) {
         throw new HttpError(400, '请提供至少一位有效的候选人姓名');
       }
-      if (!room.activeCandidateId) {
+      if (!room.activeCandidateId && added.length > 0) {
         room.activeCandidateId = added[0].id;
       }
       room.updatedAt = new Date().toISOString();
       persist();
-      return added;
+      return added.length > 0 ? added : updated;
     },
 
     updateCandidate(code, candidateId, patch = {}) {
@@ -854,6 +977,9 @@ export function createStore(paths) {
       }
       if (typeof patch.role === 'string') cand.role = patch.role.trim();
       if (typeof patch.resumeNote === 'string') cand.resumeNote = patch.resumeNote.trim();
+      if (Array.isArray(patch.profileFields)) {
+        cand.profileFields = normalizeProfileFields(patch.profileFields);
+      }
       room.updatedAt = new Date().toISOString();
       persist();
       return cand;
@@ -1200,14 +1326,14 @@ export function createStore(paths) {
       return computeRoomView(room, opts);
     },
 
-    generateRoomCsv(code) {
+    generateRoomCsv(code, opts) {
       const room = requireRoom(code);
-      return generateRoomCsv(room);
+      return generateRoomCsv(room, opts);
     },
 
-    buildExportJson(code) {
+    buildExportJson(code, opts) {
       const room = requireRoom(code);
-      return buildExportJson(room);
+      return buildExportJson(room, opts);
     },
 
     saveRoomRecordToDisk(code, opts) {
